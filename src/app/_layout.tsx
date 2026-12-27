@@ -17,6 +17,7 @@ import { drop } from '../platform/files';
 import { onOpenAlert, planAlerts } from '../platform/alerts';
 import { readBusy, syncCalendar } from '../platform/calendar';
 import { keepFresh } from '../platform/background';
+import { followLinks } from '../platform/links';
 import { fromWatch, toWatch } from '../platform/watch';
 import { updateWidgets } from '../widgets';
 import { T } from '../ui/theme';
@@ -37,8 +38,8 @@ export default function Layout() {
   useEffect(() => {
     afterChange.add(follow);
     const a = AppState.addEventListener('change', (s) => { if (s === 'active') wake(); else void flush(); });
-    const n = onOpenAlert((u) => router.push(u as '/today'));
-    return () => { afterChange.delete(follow); a.remove(); n(); };
+    const n = onOpenAlert((u) => router.push(u as '/today')), l = followLinks((u) => router.navigate(u as '/today'));
+    return () => { afterChange.delete(follow); a.remove(); n(); l(); };
   }, []);
   if (!ok) return null;
   return (
