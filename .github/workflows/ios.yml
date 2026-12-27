@@ -34,6 +34,7 @@ jobs:
         with: { name: calinbox-iphone-simulator, path: CalInbox-simulator.zip, retention-days: 14 }
   look:
     needs: build
+    permissions: { contents: write, actions: read }
     if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.from != '') }}
     runs-on: xcode-27
     timeout-minutes: 30
@@ -68,3 +69,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'look-${{ matrix.device }}', path: shots, retention-days: 14 }
+      - name: Save the pictures to their own branch
+        if: always()
+        run: |
+          find shots -name '*.png' -exec cp {} . \; ; ls ./*.png
+          git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git checkout -q --orphan pictures && git rm -rqf --cached . && git add -f ./*.png && git commit -qm "Pictures from run ${{ github.run_id }}"
+          git push -qf origin pictures:'pictures/${{ matrix.device }}'
