@@ -64,7 +64,10 @@ jobs:
         if: matrix.device == 'Watch'
         run: |
           xcrun simctl install "$UDID" CalInbox.app/Watch/CalInboxWatch.app
-          xcrun simctl launch "$UDID" app.calinbox.watch; sleep 12; xcrun simctl io "$UDID" screenshot shots/watch.png
+          for p in 0 1 2; do
+            SIMCTL_CHILD_CALINBOX_PAGE=$p SIMCTL_CHILD_CALINBOX_PLAN="$(node scripts/watch-sample.mjs)" xcrun simctl launch --terminate-running-process "$UDID" app.calinbox.watch
+            sleep 8; xcrun simctl io "$UDID" screenshot "shots/watch-$p.png"
+          done
           xcrun simctl spawn "$UDID" launchctl list | grep app.calinbox.watch
       - uses: actions/upload-artifact@v4
         if: always()

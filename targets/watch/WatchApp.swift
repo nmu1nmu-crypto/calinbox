@@ -16,16 +16,26 @@ struct CalInboxWatchApp: App {
 struct Pages: View {
   @EnvironmentObject var link: Link
   let now: Date
+  @State private var page = Sample.page
 
   var body: some View {
-    TabView {
-      NavigationStack { NextPage(now: now).navigationTitle("Next up") }
-      NavigationStack { TodayPage(now: now).navigationTitle("Today") }
+    TabView(selection: $page) {
+      titled("Next up") { NextPage(now: now) }.tag(0)
+      titled("Today") { TodayPage(now: now) }.tag(1)
       if !link.plan.pack.isEmpty {
-        NavigationStack { PackPage().navigationTitle(link.plan.packTitle) }
+        titled(link.plan.packTitle) { PackPage() }.tag(2)
       }
     }
     .tabViewStyle(.verticalPage)
+  }
+
+  /// Small white titles beside the clock, which leaves the room to the plan.
+  private func titled<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    NavigationStack {
+      content()
+        .navigationTitle { Text(title).foregroundStyle(.white) }
+        .navigationBarTitleDisplayMode(.inline)
+    }
   }
 }
 

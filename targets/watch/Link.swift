@@ -4,7 +4,7 @@ import WidgetKit
 
 /// Keeps the plan the phone last sent, and passes back what was tapped here.
 final class Link: NSObject, ObservableObject, WCSessionDelegate {
-  @Published var plan = Plan.load()
+  @Published var plan = Sample.plan ?? Plan.load()
 
   override init() {
     super.init()
