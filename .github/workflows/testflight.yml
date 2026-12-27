@@ -1,0 +1,57 @@
+# Builds the iPhone, iPad and Apple Watch app and sends it to TestFlight. Started by hand.
+name: TestFlight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: testflight }
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node scripts/apple-ready.mjs
+        env:
+          APPLE_KEY: ${{ secrets.APPLE_KEY }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+  send:
+    needs: ready
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - name: Give this build its own number
+        run: jq '.expo.ios.buildNumber = env.N' app.json > app.new && mv app.new app.json
+        env: { N: '${{ github.run_number }}.${{ github.run_attempt }}' }
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: ios
+      - name: Build and send
+        working-directory: ios
+        env:
+          APPLE_KEY: ${{ secrets.APPLE_KEY }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          KEY="$RUNNER_TEMP/key.p8"; trap 'rm -f "$KEY"' EXIT; (umask 077; printf '%s\n' "$APPLE_KEY" > "$KEY")
+          ID=$(echo "$APPLE_KEY_ID" | xargs); ISSUER=$(echo "$APPLE_ISSUER_ID" | xargs); TEAM=$(echo "$APPLE_TEAM_ID" | xargs)
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ID" -authenticationKeyIssuerID "$ISSUER")
+          show() { grep -E "error:|error |BUILD|ARCHIVE|EXPORT|Upload|fatal" || true; }
+          xcodebuild archive -workspace CalInbox.xcworkspace -scheme CalInbox -configuration Release -destination 'generic/platform=iOS' -archivePath CalInbox.xcarchive "${AUTH[@]}" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee full.log | show
+          plutil -create xml1 options.plist
+          plutil -insert method -string app-store-connect options.plist
+          plutil -insert destination -string upload options.plist
+          plutil -insert teamID -string "$TEAM" options.plist
+          plutil -insert signingStyle -string automatic options.plist
+          plutil -insert manageAppVersionAndBuildNumber -bool false options.plist
+          xcodebuild -exportArchive -archivePath CalInbox.xcarchive -exportOptionsPlist options.plist -exportPath out "${AUTH[@]}" 2>&1 | tee -a full.log | show

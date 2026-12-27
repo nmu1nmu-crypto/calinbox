@@ -1,7 +1,7 @@
 # GitHub drops a job when no Mac is free within 15 minutes. This asks again, up to eight times, but only when the job never started.
 name: iPhone app, wait for a Mac
 on:
-  workflow_run: { workflows: [iPhone app], types: [completed] }
+  workflow_run: { workflows: [iPhone app, TestFlight], types: [completed] }
 permissions:
   actions: write
 jobs:
@@ -12,5 +12,5 @@ jobs:
     env: { GH_TOKEN: '${{ github.token }}', RUN: '${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}' }
     steps:
       - run: |
-          started=$(gh api "repos/$RUN/jobs" -q '[.jobs[].steps | length] | add // 0')
-          if [ "$started" = 0 ]; then gh api -X POST "repos/$RUN/rerun-failed-jobs"; else echo 'It ran, so there is something to fix.'; fi
+          waiting=$(gh api "repos/$RUN/jobs" -q '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length')
+          if [ "$waiting" != 0 ]; then gh api -X POST "repos/$RUN/rerun-failed-jobs"; else echo 'It ran, so there is something to fix.'; fi
