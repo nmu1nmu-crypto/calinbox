@@ -52,6 +52,7 @@
       "typedRoutes": false
     },
     "plugins": [
+      "./plugins/own-file-references",
       [
         "expo-router",
         {
