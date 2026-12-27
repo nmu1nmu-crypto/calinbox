@@ -1,10 +1,7 @@
-# Makes an Android app file to try on a phone. Started by hand, or when the phone-only code changes.
+# Makes an Android app file to try on a phone. Started by hand.
 name: Android app
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['modules/**', 'app.json', '.github/workflows/android.yml']
 permissions:
   contents: read
 concurrency: { group: android, cancel-in-progress: true }

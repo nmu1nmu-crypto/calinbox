@@ -31,7 +31,7 @@ const wake = () => { const today = localToday(); if (today !== getLive().today) 
 export default function Layout() {
   const [fonts, failed] = useFonts({ Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, Onest_800ExtraBold });
   const { ready } = useLive(), ok = ready && (fonts || !!failed);
-  useEffect(() => { void load().then(async () => { if (get().mode === 'account') { if (!get().me) await openFamily(); await start(); } wake(); void keepFresh(); }); }, []);
+  useEffect(() => { void load().then(async () => { if (get().mode === 'account' && !get().me) await openFamily(); await start(); wake(); void keepFresh(); }); }, []);
   useEffect(() => { if (ok) void SplashScreen.hideAsync(); }, [ok]);
   useEffect(() => {
     afterChange.add(follow);

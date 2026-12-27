@@ -112,7 +112,10 @@ let channel: ReturnType<SupabaseClient['channel']> | null = null, wait: ReturnTy
 const soon = () => { clearTimeout(wait); wait = setTimeout(() => void sync(), 600); };
 export const stop = () => { if (channel && db) void db.removeChannel(channel); channel = null; clearTimeout(wait); afterChange.delete(soon); };
 export const start = async () => {
-  const s = get(); if (!db || s.mode !== 'account') return;
+  if (!db) return;
+  // Someone who signed in and then set up a new family: the plan moves into the account once they've finished, or next time they're online.
+  if (get().mode === 'phone' && get().onboarded && get().me && (await userId())) await startFamily().catch(() => '');
+  const s = get(); if (s.mode !== 'account') return;
   stop(); afterChange.add(soon);
   channel = db.channel('family').on('postgres_changes', { event: '*', schema: 'public', table: 'rows', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mail', filter: `family_id=eq.${s.familyId}` }, soon).subscribe();
   await sync();

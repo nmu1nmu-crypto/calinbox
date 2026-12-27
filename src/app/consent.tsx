@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { set, setSettings, useStore } from '../data/store';
+import { start } from '../data/remote';
 import { aiStatus } from '../platform/reader';
 import { allowAlerts } from '../platform/alerts';
 import { BRAND } from '../brand';
@@ -13,7 +14,7 @@ const POINTS: [IconKey, string, string][] = [['share', 'Only what you share', 'W
 export default function Consent() {
   const s = useStore(), again = s.onboarded, [st, setSt] = useState('');
   useEffect(() => { void aiStatus().then(setSt); }, []);
-  const go = async (ai: boolean) => { setSettings({ ai }); if (!again) { await allowAlerts(); set({ onboarded: true }); router.dismissAll?.(); router.replace('/today'); } else router.back(); };
+  const go = async (ai: boolean) => { setSettings({ ai }); if (!again) { await allowAlerts(); set({ onboarded: true }); void start(); router.dismissAll?.(); router.replace('/today'); } else router.back(); };
   return (
     <Page bg={T.page} pad={20} foot={<><Btn t="Turn on reading" onPress={() => void go(true)} /><Btn tone="white" t="Not now, I’ll type events in" onPress={() => void go(false)} /></>}>
       {again ? <Back onPress={() => router.back()} /> : <Txt s={15} w={700}>Step 3 of 3</Txt>}
