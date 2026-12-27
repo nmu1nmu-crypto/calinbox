@@ -1,0 +1,34 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { deleteEverything, exportAll, hasServer, signOut } from '../data/remote';
+import { say, setSettings, useLive, useStore } from '../data/store';
+import { saveText } from '../platform/files';
+import { shareFile } from '../platform/share';
+import { T } from '../ui/theme';
+import { Back, Btn, Card, H1, H2, Page, RowLink, Sheet, Tile, Toggle, Txt } from '../ui/kit';
+
+export default function Settings() {
+  const s = useStore(), { syncing } = useLive(), { mods, alerts } = s.settings, [del, setDel] = useState(false), [busy, setBusy] = useState(false);
+  const mod = (k: keyof typeof mods, t: string, last = false) => <Toggle label={t} on={mods[k]} last={last} onPress={() => setSettings({ mods: { ...mods, [k]: !mods[k] } })} />;
+  const alert = (k: keyof typeof alerts, t: string, last = false) => <Toggle label={t} on={alerts[k]} last={last} onPress={() => setSettings({ alerts: { ...alerts, [k]: !alerts[k] } })} />;
+  const wipe = async () => { setBusy(true); const e = await deleteEverything(); setBusy(false); if (e) say(e); else { setDel(false); router.dismissAll(); router.replace('/welcome'); } };
+  return (
+    <View style={{ flex: 1 }}>
+      <Page>
+        <Back onPress={() => router.back()} /><H1 style={{ paddingHorizontal: 4 }}>Settings</H1>
+        {s.mode === 'sample' ? <Card style={{ paddingVertical: 16, gap: 10 }}><Txt w={600}>This is a made-up family, so you can look around.</Txt><Btn t="Set up my own family" onPress={() => void wipe()} /></Card> : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}><Tile n="people" t="Family and colours" onPress={() => router.push('/family?edit=1')} /><Tile n="school" t="School dates" onPress={() => router.push('/school')} /><Tile n="link" t="Share with a sitter" onPress={() => router.push('/sitter')} /><Tile n="share" t="Ways to add" onPress={() => router.push('/sources')} /></View>
+        <Card><RowLink t="Calendar" v={s.settings.calendarName || 'Not connected'} onPress={() => router.push('/calendars?edit=1')} /><RowLink t="Kitchen tablet view" onPress={() => router.push('/wall')} /><RowLink last t="Reading what you share" v={s.settings.ai ? 'On' : 'Off'} onPress={() => (s.settings.ai ? (setSettings({ ai: false }), say('Reading is off', () => setSettings({ ai: true }))) : router.push('/consent'))} /></Card>
+        <H2 style={{ paddingHorizontal: 4 }}>Show only what you use</H2><Card>{mod('shop', 'Shopping list')}{mod('meals', 'Meal plan')}{mod('chores', 'Chores and stars', true)}</Card>
+        <H2 style={{ paddingHorizontal: 4 }}>Alerts</H2><Card>{alert('morning', 'Morning summary at 7am')}{alert('pack', 'What to pack, the evening before')}{alert('changes', 'When someone changes a plan')}{alert('fresh', 'New events to check', true)}</Card>
+        <H2 style={{ paddingHorizontal: 4 }}>Your data</H2>
+        <Card><RowLink t="How your data is handled" onPress={() => router.push('/privacy')} /><RowLink t="Download everything" onPress={async () => { try { await shareFile(await saveText('family-plan.json', exportAll())); } catch { say('That didn’t work. Please try again.'); } }} />
+          {s.mode === 'phone' && hasServer ? <RowLink t="Share this plan with my family" onPress={() => router.push('/sign-in')} /> : null}{s.mode === 'account' ? <RowLink t="Sign out" onPress={async () => { try { await signOut(); router.dismissAll(); router.replace('/welcome'); } catch { say('You need to be online to sign out.'); } }} /> : null}
+          <RowLink last c={T.red} t={s.mode === 'account' ? 'Delete my account' : 'Delete everything'} onPress={() => setDel(true)} /></Card>
+        <Txt s={14} c={T.sub} style={{ paddingHorizontal: 4 }}>{s.mode === 'account' ? (syncing === 'offline' ? 'Offline. Your changes will be shared when you’re back online.' : 'Shared with your family.') : 'Saved on this phone only.'}</Txt>
+      </Page>
+      <Sheet open={del} onClose={() => setDel(false)} title={s.mode === 'account' ? 'Delete your account?' : 'Delete everything?'}><Txt>{s.mode === 'account' ? 'This removes you and everything on this phone. If you’re the last grown-up in the family, the whole plan is deleted too. It can’t be undone.' : 'This removes the whole plan from this phone. It can’t be undone.'}</Txt><Btn tone="red" disabled={busy} t={busy ? 'Deleting…' : 'Delete'} onPress={() => void wipe()} /><Btn tone="fog" t="Keep it" onPress={() => setDel(false)} /></Sheet>
+    </View>
+  );
+}

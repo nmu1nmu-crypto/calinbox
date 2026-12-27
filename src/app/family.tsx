@@ -7,7 +7,7 @@ import { get, patch, people, put, remove, rows, say, set, uid, useStore } from '
 import { pickAvatar } from '../platform/avatar';
 import { shareText } from '../platform/share';
 import { PEOPLE_COLORS, R, SKIN, SWATCHES, T, pale } from '../ui/theme';
-import { Back, Btn, Face, Field, H1, H2, Input, LinkBtn, Page, Seg, Sheet, Small, Tap, Txt, center, row } from '../ui/kit';
+import { Back, Btn, Face, Field, H1, H2, Input, LinkBtn, Page, Sheet, Small, Tap, Txt, center, row } from '../ui/kit';
 import { HAIR } from '../ui/paths';
 import { BRAND } from '../brand';
 
