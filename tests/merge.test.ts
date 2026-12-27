@@ -1,0 +1,10 @@
+import { expect, it } from 'vitest';
+import { merge, promptFor, readJson } from '../src/core/merge';
+const ctx = { today: '2027-01-13', people: [{ id: 'leo', name: 'Leo', label: '', kind: 'child' as const }] };
+const msg = 'Party at Jump Zone on Sat 23 Jan, 2pm to 4pm. Please bring grip socks!';
+it('takes a better title and keeps the checked date', () => expect(merge([{ title: 'Jump Zone party', date: '2027-01-23', start: '14:00', end: '16:00', place: 'Jump Zone', bring: ['Grip socks'] }], msg, ctx)[0]).toMatchObject({ title: 'Jump Zone party', date: '2027-01-23', start: '14:00', end: '16:00', needs: [{ t: 'Grip socks' }] }));
+it('ignores an invented date, time, place and item', () => { const d = merge([{ title: 'Skydiving lesson', date: '2027-01-24', start: '09:00', place: 'Heathrow Airport', bring: ['Passport'] }], msg, ctx)[0]; expect(d).toMatchObject({ title: 'Party', date: '2027-01-23', start: '14:00', place: 'Jump Zone' }); expect(d.needs).toHaveLength(1); expect(d.notes.join()).toMatch(/Check the date/); });
+it('keeps an event the AI missed', () => expect(merge([{ title: 'Swim gala', date: '2027-01-24', start: '10:00' }], 'Swim gala Sunday 24 January 10am\nSchool disco Friday 5 February 5pm', ctx)).toHaveLength(2));
+it('copes with broken answers', () => { for (const s of ['', 'Sorry', '{"events": "x"}', '{"events":[null,1]}', '{bad']) expect(readJson(s)).toEqual([]); expect(readJson('```json\n{"events":[{"title":"A"}]}\n```')).toHaveLength(1); });
+it('falls back to the ordinary reader', () => expect(merge([], msg, ctx)[0].title).toBe('Party'));
+it('limits the prompt', () => expect(promptFor('x'.repeat(50000), '2027-01-13', 'Wednesday').length).toBeLessThan(9000));
