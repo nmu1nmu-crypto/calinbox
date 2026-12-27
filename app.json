@@ -27,7 +27,8 @@
             ]
           }
         ]
-      }
+      },
+      "entitlements": {}
     },
     "android": {
       "package": "app.calinbox",
@@ -191,7 +192,8 @@
           ]
         }
       ],
-      "expo-background-task"
+      "expo-background-task",
+      "@bacons/apple-targets"
     ]
   }
 }
