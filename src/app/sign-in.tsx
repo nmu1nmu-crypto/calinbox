@@ -20,7 +20,7 @@ export default function SignIn() {
     <Page bg={T.page} pad={20}>
       <Back onPress={() => (step === 'code' ? setStep('email') : router.back())} />
       {step === 'email' ? <>
-        <H1>What’s your email?</H1><Txt c={T.sub}>We’ll send a 6-digit code. There’s no password to remember.</Txt>
+        <H1>What’s your email?</H1><Txt c={T.sub}>We’ll send you a code. There’s no password to remember.</Txt>
         <Field label="Email"><Input style={{ backgroundColor: '#fff' }} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" inputMode="email" placeholder="you@example.com" /></Field>
         {bad ? <Warn box t={bad} /> : null}<View style={{ flex: 1 }} />
         <Btn t={busy ? 'Sending…' : 'Send me a code'} disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())} onPress={() => run(() => sendCode(email), () => setStep('code'))} />
