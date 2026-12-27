@@ -1,0 +1,14 @@
+Options -Indexes -MultiViews
+ErrorDocument 404 /404.html
+RewriteEngine On
+RewriteRule (^|/)\.git - [R=404,L]
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+RewriteRule ^s/[^/]+/?$ /app.html [L]
+RewriteRule ^(privacy|terms|help)/?$ /$1.html [L]
+<IfModule mod_headers.c>
+Header set X-Content-Type-Options "nosniff"
+Header set Referrer-Policy "no-referrer"
+Header set X-Frame-Options "DENY"
+</IfModule>
