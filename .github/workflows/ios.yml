@@ -2,17 +2,14 @@
 name: iPhone app
 on:
   workflow_dispatch:
-    inputs:
-      from: { description: 'Only open the app that an earlier run built (its run number in the web address)', default: '' }
 permissions:
-  contents: read
-  actions: read
+  contents: write
 concurrency: { group: ios, cancel-in-progress: true }
 jobs:
   build:
-    if: inputs.from == ''
     runs-on: xcode-27
-    timeout-minutes: 50
+    timeout-minutes: 75
+    env: { MAESTRO_CLI_NO_ANALYTICS: 1, MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,50 +29,27 @@ jobs:
       - run: ditto -c -k --keepParent ios/build/Build/Products/Release-iphonesimulator/CalInbox.app CalInbox-simulator.zip
       - uses: actions/upload-artifact@v4
         with: { name: calinbox-iphone-simulator, path: CalInbox-simulator.zip, retention-days: 14 }
-  look:
-    needs: build
-    permissions: { contents: write, actions: read }
-    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.from != '') }}
-    runs-on: macos-26
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix: { device: [iPhone, iPad, Watch] }
-    env: { MAESTRO_CLI_NO_ANALYTICS: 1, MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: calinbox-iphone-simulator, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
-      - run: ditto -x -k CalInbox-simulator.zip . && mkdir shots
-      - name: Start a simulator
+      # On the same machine as the build, because free Macs can take a long time to come up.
+      - name: Open the app on an iPhone, an iPad and a watch
         run: |
-          xcrun simctl list devices available
-          UDID=$(xcrun simctl list devices available -j | jq -r --arg d "Apple $M" --arg m "$M" '[.devices[][] | select((.name | startswith($m)) or (.name | startswith($d)))] | last | .udid')
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl bootstatus "$UDID" -b
-        env: { M: '${{ matrix.device }}' }
-      - name: Walk through the app
-        if: matrix.device != 'Watch'
-        run: |
-          xcrun simctl install "$UDID" CalInbox.app
+          APP=$PWD/ios/build/Build/Products/Release-iphonesimulator/CalInbox.app; mkdir shots; bad=0
           curl -fsSL https://get.maestro.mobile.dev | bash
-          cd shots && ~/.maestro/bin/maestro --device "$UDID" test --test-output-dir . ../.maestro/look.yaml || { xcrun simctl io "$UDID" screenshot stopped.png; exit 1; }
-      - name: Open the watch app
-        if: matrix.device == 'Watch'
-        run: |
-          xcrun simctl install "$UDID" CalInbox.app/Watch/CalInboxWatch.app
-          for p in 0 1 2; do
-            SIMCTL_CHILD_CALINBOX_PAGE=$p SIMCTL_CHILD_CALINBOX_PLAN="$(node scripts/watch-sample.mjs)" xcrun simctl launch --terminate-running-process "$UDID" app.calinbox.watch
-            sleep 8; xcrun simctl io "$UDID" screenshot "shots/watch-$p.png"
+          boot() { UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$1" '[.devices[][] | select(.name | startswith($m))] | last | .udid'); echo "$1 $UDID"; xcrun simctl bootstatus "$UDID" -b; }
+          for d in iPhone iPad; do
+            boot $d; mkdir shots/$d; xcrun simctl install "$UDID" "$APP"
+            ~/.maestro/bin/maestro --device "$UDID" test --test-output-dir shots/$d .maestro/look.yaml || { bad=1; xcrun simctl io "$UDID" screenshot shots/$d/stopped.png; }
+            xcrun simctl shutdown "$UDID"
           done
-          xcrun simctl spawn "$UDID" launchctl list | grep app.calinbox.watch
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'look-${{ matrix.device }}', path: shots, retention-days: 14 }
-      - name: Save the pictures to their own branch
+          boot 'Apple Watch'; mkdir shots/Watch; xcrun simctl install "$UDID" "$APP/Watch/CalInboxWatch.app"
+          for p in 0 1 2; do
+            SIMCTL_CHILD_CALINBOX_PAGE=$p SIMCTL_CHILD_CALINBOX_PLAN="$(node scripts/watch-sample.mjs)" xcrun simctl launch --terminate-running-process "$UDID" app.calinbox.watch || bad=1
+            sleep 8; xcrun simctl io "$UDID" screenshot "shots/Watch/watch-$p.png"
+          done
+          exit $bad
+      - name: Save the pictures to their own branches
         if: always()
         run: |
-          find shots -name '*.png' -exec cp {} . \; ; ls ./*.png
           git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git checkout -q --orphan pictures && git rm -rqf --cached . && git add -f ./*.png && git commit -qm "Pictures from run ${{ github.run_id }}"
-          git push -qf origin pictures:'pictures/${{ matrix.device }}'
+          for d in iPhone iPad Watch; do
+            rm -rf /tmp/$d && mkdir /tmp/$d && find shots/$d -name '*.png' -exec cp {} /tmp/$d \; && cd /tmp/$d && ls && git init -q && git add . && git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Pictures from run ${{ github.run_id }}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/pictures/$d; cd "$GITHUB_WORKSPACE"
+          done
