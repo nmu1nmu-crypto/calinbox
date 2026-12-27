@@ -10,5 +10,16 @@ create policy "own family mail: remove" on storage.objects for delete to authent
 
 alter publication supabase_realtime add table public.rows, public.mail;
 
+-- Files whose email has been collected or cleared, or whose family has gone. The hour covers an email still arriving.
+create function public.stale_files() returns setof text language sql stable security definer set search_path = '' as $$
+  select o.name from storage.objects o where o.bucket_id = 'mail' and o.created_at < now() - interval '1 hour'
+    and not exists (select 1 from public.mail m, jsonb_array_elements(m.files) f where f->>'path' = o.name) limit 500
+$$;
+revoke all on function public.stale_files() from public, anon, authenticated;
+grant execute on function public.stale_files() to service_role;
+
 create extension if not exists pg_cron;
+create extension if not exists pg_net with schema extensions;
 select cron.schedule('calinbox-tidy-up', '17 3 * * *', 'select private.tidy_up()');
+-- Then the files nobody needs any more, through the tidy-files function.
+select cron.schedule('calinbox-tidy-files', '27 3 * * *', $$select net.http_post(url := 'https://pxtsfnlxsyizpqwdtolg.supabase.co/functions/v1/tidy-files', body := '{}'::jsonb)$$);

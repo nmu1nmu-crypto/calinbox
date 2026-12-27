@@ -1,0 +1,1 @@
+{ "platforms": ["apple", "android"], "apple": { "modules": ["PhoneReaderModule"] }, "android": { "modules": ["expo.modules.phonereader.PhoneReaderModule"] } }

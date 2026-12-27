@@ -16,6 +16,8 @@ import { openFamily, start, sync } from '../data/remote';
 import { drop } from '../platform/files';
 import { onOpenAlert, planAlerts } from '../platform/alerts';
 import { readBusy, syncCalendar } from '../platform/calendar';
+import { keepFresh } from '../platform/background';
+import { updateWidgets } from '../widgets';
 import { T } from '../ui/theme';
 import { Toast } from '../ui/Toast';
 
@@ -23,13 +25,13 @@ void SplashScreen.preventAutoHideAsync();
 onDropFile(drop);
 
 let later: ReturnType<typeof setTimeout> | undefined;
-const follow = () => { clearTimeout(later); later = setTimeout(() => { void syncCalendar(); void planAlerts(); }, 1500); };
+const follow = () => { clearTimeout(later); later = setTimeout(() => { void syncCalendar(); void planAlerts(); updateWidgets(); }, 1500); };
 const wake = () => { const today = localToday(); if (today !== getLive().today) setLive({ today }); void sync(); void readBusy(); follow(); };
 
 export default function Layout() {
   const [fonts, failed] = useFonts({ Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, Onest_800ExtraBold });
   const { ready } = useLive(), ok = ready && (fonts || !!failed);
-  useEffect(() => { void load().then(async () => { if (get().mode === 'account') { if (!get().me) await openFamily(); await start(); } wake(); }); }, []);
+  useEffect(() => { void load().then(async () => { if (get().mode === 'account') { if (!get().me) await openFamily(); await start(); } wake(); void keepFresh(); }); }, []);
   useEffect(() => { if (ok) void SplashScreen.hideAsync(); }, [ok]);
   useEffect(() => {
     afterChange.add(follow);

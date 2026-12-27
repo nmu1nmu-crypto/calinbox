@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.calinbox'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.phonereader"
+  defaultConfig {
+    minSdkVersion 26
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2"
+  implementation "androidx.exifinterface:exifinterface:1.4.1"
+  // The reader that ships inside the app, so it works offline from the first launch.
+  implementation "com.google.mlkit:text-recognition:16.0.1"
+  implementation "com.google.mlkit:genai-prompt:1.0.0"
+}

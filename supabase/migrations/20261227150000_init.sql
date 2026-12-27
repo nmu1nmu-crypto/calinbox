@@ -114,6 +114,10 @@ grant select on public.families, public.members to authenticated;
 grant select, insert, update on public.rows to authenticated;
 grant select, delete on public.mail, public.sitter_links to authenticated;
 grant select, insert, update, delete on public.devices to authenticated;
+-- The server's own functions (forwarded email, alerts) get only what they use.
+grant select on public.families, public.members, public.devices, public.mail to service_role;
+grant insert on public.mail to service_role;
+grant delete on public.devices to service_role;
 -- invites: no direct access at all, only through the functions below.
 
 create policy "own family" on public.families for select to authenticated using (id = (select private.my_family()));
@@ -198,8 +202,10 @@ begin
         and (r.data->>'repeat' <> 'none' or coalesce(r.data->>'endDate', r.data->>'date') >= (current_date - 1)::text)), '[]'));
 end $$;
 
-create function public.clear_devices(t text) returns void language sql security definer set search_path = '' as $$
-  delete from public.devices where token = t $$;
+-- One alert every 5 minutes at most. Only the server's own function can call this.
+alter table public.families add column alerted_at timestamptz not null default 'epoch';
+create function public.claim_alert(fam uuid) returns boolean language sql security definer set search_path = '' as $$
+  with x as (update public.families set alerted_at = now() where id = fam and alerted_at < now() - interval '5 minutes' returning 1) select exists (select 1 from x) $$;
 
 -- Deletes the account. The last parent out takes the family's data with them.
 create function public.delete_my_account() returns void language plpgsql security definer set search_path = '' as $$
@@ -228,4 +234,4 @@ revoke all on all functions in schema public from public, anon, authenticated;
 revoke all on all functions in schema private from public, anon;
 grant execute on function public.create_family(), public.create_invite(text), public.join_family(text), public.create_sitter_link(integer, boolean, boolean), public.delete_my_account() to authenticated;
 grant execute on function public.sitter_plan(text) to anon, authenticated;
-drop function public.clear_devices(text);
+grant execute on function public.claim_alert(uuid) to service_role;

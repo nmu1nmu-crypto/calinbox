@@ -8,8 +8,9 @@ import { vault } from '../platform/session';
 import { afterChange, flush, fresh, get, getLive, patch, put, rows, set, setLive, type State } from './store';
 import { readShared } from './read';
 import { BRAND } from '../brand';
+import { SERVER } from '../server';
 
-const URL_ = process.env.EXPO_PUBLIC_SUPABASE_URL || '', KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY || '';
+const URL_ = SERVER.url, KEY = SERVER.key;
 export const hasServer = !!URL_ && !!KEY;
 export const signIn = { apple: process.env.EXPO_PUBLIC_APPLE_SIGN_IN === '1' && Platform.OS === 'ios', google: process.env.EXPO_PUBLIC_GOOGLE_SIGN_IN === '1' };
 export const db: SupabaseClient | null = hasServer ? createClient(URL_, KEY, { auth: { storage: vault as any, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }) : null;

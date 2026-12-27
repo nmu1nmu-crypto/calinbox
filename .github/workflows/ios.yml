@@ -1,0 +1,28 @@
+# Checks that the iPhone and iPad app builds, and keeps a copy for the simulator. Started by hand because Mac minutes cost more.
+name: iPhone app
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: ios, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: xcodebuild -version && xcodebuild -showsdks | grep -i ios
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: ios
+      - name: Build
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace CalInbox.xcworkspace -scheme CalInbox -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee full.log | grep -E "error:|warning: .*(phone-reader|widgets)|BUILD|fatal" || (tail -60 full.log; exit 1)
+      - run: ditto -c -k --keepParent ios/build/Build/Products/Release-iphonesimulator/CalInbox.app CalInbox-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: calinbox-iphone-simulator, path: CalInbox-simulator.zip, retention-days: 14 }
