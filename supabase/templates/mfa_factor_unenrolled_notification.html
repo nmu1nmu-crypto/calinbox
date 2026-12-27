@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>An extra sign-in check was removed</title>
+</head>
+<body style="margin:0;padding:0;background:#EDF1EF;-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;overflow:hidden">A check ({{ .FactorType }}) was removed from {{ .Email }}. If this was you, there's nothing to do.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EDF1EF"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px">
+<tr><td style="padding:0 4px 20px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td><img src="https://pxtsfnlxsyizpqwdtolg.supabase.co/storage/v1/object/public/brand/logo-email.png" width="44" height="44" alt="" style="display:block;border:0;border-radius:11px"></td>
+<td style="padding-left:12px;font-family:Onest,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:22px;font-weight:700;letter-spacing:-.4px;color:#14211D">CalInbox</td>
+</tr></table></td></tr>
+<tr><td bgcolor="#FFFFFF" style="background:#FFFFFF;border-radius:20px;padding:32px 28px;font-family:Onest,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#14211D">
+<h1 style="margin:0 0 12px;font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-.5px">An extra sign-in check was removed</h1>
+<p style="margin:0;font-size:16px;line-height:1.5">A check ({{ .FactorType }}) was removed from {{ .Email }}. If this was you, there's nothing to do.</p>
+<p style="margin:24px 0 0;font-size:14px;line-height:1.5;color:#51605B">If this wasn't you, change your email account's password straight away, because your sign-in codes are sent there.</p>
+</td></tr>
+<tr><td style="padding:20px 8px 0;font-family:Onest,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.55;color:#51605B">
+<p style="margin:0 0 8px"><strong>Your privacy.</strong> We use your email address to sign you in and to tell you about your account, not for adverts, and we don't sell it. Accounts and shared family plans are stored in London. You can read how your data is handled, download it or delete it for good in the app's Settings.</p>
+<p style="margin:0">CalInbox sent this to {{ .Email }} because of activity on an account using this address. It's a service email, not marketing.</p>
+</td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>

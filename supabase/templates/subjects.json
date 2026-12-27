@@ -1,0 +1,15 @@
+{
+  "confirmation": "{{ .Token }} is your CalInbox code",
+  "magic_link": "{{ .Token }} is your CalInbox code",
+  "invite": "You're invited to CalInbox",
+  "email_change": "Confirm your new CalInbox email address",
+  "recovery": "Reset your CalInbox password",
+  "reauthentication": "{{ .Token }} is your CalInbox security code",
+  "password_changed_notification": "Your CalInbox password was changed",
+  "email_changed_notification": "Your CalInbox email address was changed",
+  "phone_changed_notification": "Your CalInbox phone number was changed",
+  "identity_linked_notification": "A new way to sign in to CalInbox was added",
+  "identity_unlinked_notification": "A way to sign in to CalInbox was removed",
+  "mfa_factor_enrolled_notification": "Extra sign-in check added to CalInbox",
+  "mfa_factor_unenrolled_notification": "Extra sign-in check removed from CalInbox"
+}
