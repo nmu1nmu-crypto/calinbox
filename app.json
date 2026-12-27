@@ -52,7 +52,12 @@
       "typedRoutes": false
     },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "asyncRoutes": false
+        }
+      ],
       "expo-font",
       "expo-secure-store",
       "expo-apple-authentication",
