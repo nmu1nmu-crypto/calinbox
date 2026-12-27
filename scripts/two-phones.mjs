@@ -28,7 +28,8 @@ const signIn = async (p, email, code) => {
 };
 const person = async (p, name) => { await p.waitForTimeout(400); await p.locator('input:visible').first().fill(name); await tap(p, 'Done'); };
 const last = (p) => p.waitForFunction(() => window.sent.at(-1), null, { timeout: 15000 }).then((x) => x.jsonValue());
-const step = async (name, f) => { const t = Date.now(); await f(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); };
+/** Steps that later ones don't need are marked `alone`, so one failure doesn't hide the next. */
+const step = async (name, f, alone) => { const t = Date.now(); try { await f(); } catch (e) { if (!alone) throw e; failed = true; console.log(`FAIL  ${name}: ${String(e.message).slice(0, 200)}`); return; } console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); };
 let A, B, failed = false;
 try {
   A = await phone('first'); B = await phone('second');
@@ -49,10 +50,10 @@ try {
   await step('second sends a message, first sees it', async () => {
     await A.goto(U + '/today'); await A.getByLabel(/^Dentist/).first().click(); await B.getByLabel(/^Dentist/).first().click();
     await B.getByLabel('Message the family').fill('I can take Ravi'); await B.getByLabel('Send').click(); await see(A, 'I can take Ravi');
-  });
+  }, true);
   await step('sitter link shows initials, not names', async () => {
     await A.goto(U + '/sitter'); await tap(A, 'Send the link'); const token = (await last(A)).match(/\/s\/(\S+)/)[1], S = await phone('sitter'); await S.goto(`${U}/s/${token}`); await see(S, 'Dentist');
-    if (/Asha|Ravi|Ben/.test(await S.locator('body').innerText())) throw Error('a name is showing'); });
+    if (/Asha|Ravi|Ben/.test(await S.locator('body').innerText())) throw Error('a name is showing'); }, true);
 } catch (e) { failed = true; console.log('FAIL  ' + String(e.message).slice(0, 600)); for (const p of [A, B]) if (p) { await p.screenshot({ path: `two-phones-${p.name}.png` }).catch(() => {}); console.log(`${p.name} is at ${p.url()}: ${(await p.locator('body').innerText().catch(() => '')).slice(0, 300).replace(/\n/g, ' | ')}`); } }
 for (const p of [A, B]) if (p) try { await p.goto(U + '/settings'); await tap(p, 'Delete my account'); await tap(p, 'Delete'); await see(p, 'Everyone’s day, side by side'); console.log(`ok    ${p.name} deletes the account`); } catch (e) { failed = true; console.log(`FAIL  ${p.name} deleting: ` + String(e.message).slice(0, 200)); }
 await b.close(); server.close(); process.exit(failed ? 1 : 0);

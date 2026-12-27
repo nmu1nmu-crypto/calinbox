@@ -117,7 +117,9 @@ export const start = async () => {
   if (get().mode === 'phone' && get().onboarded && get().me && (await userId())) await startFamily().catch(() => '');
   const s = get(); if (s.mode !== 'account') return;
   stop(); afterChange.add(soon);
-  channel = db.channel('family').on('postgres_changes', { event: '*', schema: 'public', table: 'rows', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mail', filter: `family_id=eq.${s.familyId}` }, soon).subscribe();
+  channel = db.channel('family').on('postgres_changes', { event: '*', schema: 'public', table: 'rows', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mail', filter: `family_id=eq.${s.familyId}` }, soon)
+    // Changes made while the live connection was still opening, or dropped for a moment, aren't announced, so look again once it is ready.
+    .on('system', {}, soon).subscribe((status) => { if (status === 'SUBSCRIBED') soon(); });
   await sync();
   const token = await pushToken(), u = await userId();
   if (token && u) await db.from('devices').upsert({ token, user_id: u, family_id: s.familyId, want_changes: s.settings.alerts.changes, want_new: s.settings.alerts.fresh });
