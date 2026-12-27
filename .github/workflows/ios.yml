@@ -22,7 +22,44 @@ jobs:
         working-directory: ios
         run: |
           set -o pipefail
-          xcodebuild -workspace CalInbox.xcworkspace -scheme CalInbox -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee full.log | grep -E "error:|warning: .*(phone-reader|widgets)|BUILD|fatal" || (tail -60 full.log; exit 1)
+          xcodebuild -workspace CalInbox.xcworkspace -scheme CalInbox -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee full.log | grep -E "error:|warning: .*(phone-reader|watch|widgets)|BUILD|fatal" || (tail -60 full.log; exit 1)
+      - name: Check the watch app is inside
+        run: ls -d ios/build/Build/Products/Release-iphonesimulator/CalInbox.app/Watch/*.app/PlugIns/*.appex
       - run: ditto -c -k --keepParent ios/build/Build/Products/Release-iphonesimulator/CalInbox.app CalInbox-simulator.zip
       - uses: actions/upload-artifact@v4
         with: { name: calinbox-iphone-simulator, path: CalInbox-simulator.zip, retention-days: 14 }
+  look:
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { device: [iPhone, iPad, Watch] }
+    env: { MAESTRO_CLI_NO_ANALYTICS: 1, MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: calinbox-iphone-simulator }
+      - run: ditto -x -k CalInbox-simulator.zip . && mkdir shots
+      - name: Start a simulator
+        run: |
+          xcrun simctl list devices available
+          UDID=$(xcrun simctl list devices available -j | jq -r --arg d "Apple $M" --arg m "$M" '[.devices[][] | select((.name | startswith($m)) or (.name | startswith($d)))] | last | .udid')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$UDID" -b
+        env: { M: '${{ matrix.device }}' }
+      - name: Walk through the app
+        if: matrix.device != 'Watch'
+        run: |
+          xcrun simctl install "$UDID" CalInbox.app
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          cd shots && ~/.maestro/bin/maestro --device "$UDID" test ../.maestro/look.yaml || { xcrun simctl io "$UDID" screenshot stopped.png; exit 1; }
+      - name: Open the watch app
+        if: matrix.device == 'Watch'
+        run: |
+          xcrun simctl install "$UDID" CalInbox.app/Watch/CalInboxWatch.app
+          xcrun simctl launch "$UDID" app.calinbox.watch; sleep 12; xcrun simctl io "$UDID" screenshot shots/watch.png
+          xcrun simctl spawn "$UDID" launchctl list | grep app.calinbox.watch
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'look-${{ matrix.device }}', path: shots, retention-days: 14 }

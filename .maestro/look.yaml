@@ -1,0 +1,25 @@
+# Opens the installed app with the sample family and keeps a picture of each main screen.
+appId: app.calinbox
+---
+- launchApp: { clearState: true }
+- extendedWaitUntil: { visible: "Look around with a sample family", timeout: 60000 }
+- takeScreenshot: 1-welcome
+- tapOn: "Look around with a sample family"
+- extendedWaitUntil: { visible: "One lift to sort.*", timeout: 20000 }
+- takeScreenshot: 2-today
+- openLink: calinbox:///inbox
+- runFlow: { when: { visible: "Open" }, commands: [{ tapOn: "Open" }] }
+- extendedWaitUntil: { visible: "3 new events.*", timeout: 20000 }
+- takeScreenshot: 3-inbox
+- openLink: calinbox:///calendar
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: 4-calendar
+- openLink: calinbox:///household
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: 5-household
+- openLink: calinbox:///settings
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: 6-settings
+- stopApp
+- launchApp: { clearState: false }
+- extendedWaitUntil: { visible: "One lift to sort.*", timeout: 30000 }
