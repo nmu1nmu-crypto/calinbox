@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View, useWindowDimensions, type PressableProps, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CalEvent, Occ, Person, Who } from '../core/types';
@@ -146,7 +146,7 @@ export const Back = ({ onPress, label = 'Back' }: { onPress: () => void; label?:
 
 /** A panel that slides up from the bottom. */
 export const Sheet = ({ title, open, onClose, children }: { title: string; open: boolean; onClose: () => void; children: ReactNode }) => {
-  const [on, setOn] = useState(open), y = useState(() => new Animated.Value(open ? 0 : 1))[0], i = useSafeAreaInsets(), wide = useWide();
+  const [on, setOn] = useState(open), y = useState(() => new Animated.Value(open ? 0 : 1))[0], i = useSafeAreaInsets(), wide = useWide(), size = useWindowDimensions(), tall = size.height > size.width;
   useEffect(() => {
     if (open) setOn(true);
     Animated.timing(y, { toValue: open ? 0 : 1, duration: ms(open ? 400 : 200), easing: EASE, useNativeDriver: native }).start(({ finished }) => { if (finished && !open) setOn(false); });
@@ -155,8 +155,8 @@ export const Sheet = ({ title, open, onClose, children }: { title: string; open:
   return (
     <View style={[StyleSheet.absoluteFill, { zIndex: 20 }]} accessibilityViewIsModal>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: T.scrim, opacity: y.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}><Pressable accessibilityLabel="Close" style={{ flex: 1 }} onPress={onClose} /></Animated.View>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={{ flex: 1, justifyContent: wide ? 'center' : 'flex-end', alignItems: 'center' }}>
-        <Animated.View role="dialog" aria-label={title} style={{ width: '100%', maxWidth: wide ? 480 : undefined, maxHeight: '88%', backgroundColor: T.bg, borderTopLeftRadius: R, borderTopRightRadius: R, borderBottomLeftRadius: wide ? R : 0, borderBottomRightRadius: wide ? R : 0, paddingTop: 16, transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [0, 1000] }) }] }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={{ flex: 1, justifyContent: wide && !tall ? 'center' : 'flex-end', alignItems: wide && !tall ? 'flex-end' : 'center', padding: wide ? 14 : 0 }}>
+        <Animated.View role="dialog" aria-label={title} style={{ width: '100%', maxWidth: wide ? 430 : undefined, maxHeight: '88%', backgroundColor: T.bg, borderTopLeftRadius: R, borderTopRightRadius: R, borderBottomLeftRadius: wide ? R : 0, borderBottomRightRadius: wide ? R : 0, paddingTop: 16, transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [0, 1000] }) }] }}>
           <View style={[row, { paddingLeft: 20, paddingRight: 10 }]}><H2 size={24} style={{ flex: 1 }}>{title}</H2><IconBtn n="x" label="Close" onPress={onClose} /></View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: 12, paddingBottom: Math.max(i.bottom, 16) + 12, gap: 14 }}>{children}</ScrollView>
         </Animated.View>

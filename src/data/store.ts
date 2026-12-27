@@ -30,7 +30,7 @@ export interface State {
   seenChanges: string;
   sitter: { url: string; expires: string } | null;
 }
-export interface Live { ready: boolean; toast: string; undo: (() => void) | null; reading: boolean; busy: Busy[]; today: string; syncing: '' | 'on' | 'offline' }
+export interface Live { ready: boolean; toast: string; undo: (() => void) | null; reading: boolean; busy: Busy[]; today: string; syncing: '' | 'on' | 'offline'; panel: { id: ID; day: string } | null }
 
 const empty = (): State['t'] => Object.fromEntries(TABLES.map((k) => [k, {}])) as State['t'];
 export const fresh = (): State => ({
@@ -41,7 +41,7 @@ export const fresh = (): State => ({
 
 const KEY = 'plan-v1';
 let state = fresh();
-let live: Live = { ready: false, toast: '', undo: null, reading: false, busy: [], today: localToday(), syncing: '' };
+let live: Live = { ready: false, toast: '', undo: null, reading: false, busy: [], today: localToday(), syncing: '', panel: null };
 const subs = new Set<() => void>();
 const tell = () => subs.forEach((f) => f());
 let timer: ReturnType<typeof setTimeout> | undefined;

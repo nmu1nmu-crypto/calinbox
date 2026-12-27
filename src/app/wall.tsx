@@ -8,7 +8,6 @@ import { onDay } from '../core/recur';
 import { label, occ, people, rows, useLive, useStore } from '../data/store';
 import { R, T, pale } from '../ui/theme';
 import { EventRow, Face, H1, H2, Icon, IconBtn, Tick, Txt, center, row } from '../ui/kit';
-import { openEvent } from '../ui/open';
 import { tickChore } from './(tabs)/household';
 
 /** For a tablet on the kitchen wall: a column each, readable from across the room. */
@@ -21,7 +20,7 @@ export default function Wall() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: T.bg }} contentContainerStyle={{ flexGrow: 1, paddingTop: Math.max(i.top, 14) + 6, paddingBottom: i.bottom + 20, paddingLeft: i.left + 20, paddingRight: i.right + 20, gap: 16 }}>
       <View style={[row, { gap: 16 }]}><View style={{ flex: 1 }}><H1 size={38}>{dayLong(today)}</H1></View><Txt s={38} w={700} l={1.1}>{clock(now)}</Txt><IconBtn n="x" label="Close the tablet view" onPress={() => (router.canGoBack() ? router.back() : router.replace('/today'))} /></View>
-      {shared.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{shared.map((e) => <View key={e.key} style={{ flexGrow: 1, flexBasis: 260 }}><EventRow e={e} onPress={() => openEvent(e)} /></View>)}</View> : null}
+      {shared.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{shared.map((e) => <View key={e.key} style={{ flexGrow: 1, flexBasis: 260 }}><EventRow e={e} onPress={() => router.push({ pathname: '/event/[id]', params: { id: e.id, day: e.day } })} /></View>)}</View> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 1 }} contentContainerStyle={{ gap: 12, flexGrow: 1 }}>
         {all.map((p) => { const mine = list.filter((e) => e.kid === p.id), runs = list.filter((e) => e.kid !== p.id && (e.who === p.id || e.back === p.id)), jobs = s.settings.mods.chores ? rows(s, 'chores').filter((c) => c.personId === p.id).sort((a, b) => a.order - b.order) : []; return (
           <View key={p.id} style={{ width: col, borderRadius: R, backgroundColor: pale(p.color), padding: 14, gap: 10 }}>

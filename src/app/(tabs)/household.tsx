@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { Fragment, useState } from 'react';
+import { View, useWindowDimensions } from 'react-native';
 import type { Meal, Person } from '../../core/types';
 import { AISLE_ORDER, aisleOf } from '../../core/shop';
 import { dayName, plus } from '../../core/dates';
@@ -16,7 +16,7 @@ export const goalLine = (p: Person, stars: number) => (!p.goal ? 'No reward set 
 const join = (x: string[]) => (x.length > 1 ? x.slice(0, -1).join(', ') + ' and ' + x[x.length - 1] : x[0] || '');
 
 export default function Household() {
-  const s = useStore(), { today } = useLive(), m = s.settings.mods;
+  const s = useStore(), { today } = useLive(), m = s.settings.mods, wide = useWindowDimensions().width >= 900;
   const tabs = ([['shop', 'Shopping'], ['meals', 'Meals'], ['chores', 'Chores']] as const).filter(([k]) => m[k]).map(([k, t]) => ({ k, t }));
   const [want, setTab] = useState<Tab>('shop'), tab = tabs.some((x) => x.k === want) ? want : tabs[0]?.k;
   const [item, setItem] = useState(''), [meal, setMeal] = useState<Meal | null>(null), [need, setNeed] = useState(''), [kid, setKid] = useState(''), [chore, setChore] = useState('');
@@ -27,12 +27,7 @@ export default function Household() {
   const addMeal = (x: Meal) => { buy(x.need); patch('meals', x.id, { added: true }); say(`Added ${join(x.need).toLowerCase()} to shopping`); };
   const mine = rows(s, 'chores').filter((c) => c.personId === kid).sort((a, b) => a.order - b.order);
   const newChore = () => { const t = chore.trim(); if (t) put('chores', [{ id: uid(), personId: kid, t, icon: iconFor(t), order: mine.length }]); setChore(''); };
-  return (
-    <View style={{ flex: 1 }}>
-      <Page tabs>
-        <H1 style={{ paddingHorizontal: 4 }}>Household</H1>
-        {tabs.length > 1 ? <Seg<Tab> items={tabs} value={tab} onChange={setTab} /> : null}
-        {tab === 'shop' ? <>
+  const part = (tab: Tab | undefined) => tab === 'shop' ? <>
           <View style={[row, { gap: 8 }]}><Input value={item} onChangeText={setItem} onSubmitEditing={add} submitBehavior="submit" accessibilityLabel="Add to shopping" placeholder="Add milk, bread…" style={{ flex: 1, minWidth: 0 }} /><Tap accessibilityLabel="Add to list" onPress={add} style={[center, { width: 52, height: 52, borderRadius: R, backgroundColor: T.ink }]}><Icon n="plus" c="#fff" /></Tap></View>
           {[...new Set([...AISLE_ORDER, ...shop.map((x) => x.aisle)])].map((a) => { const x = shop.filter((y) => y.aisle === a).sort((p, q) => p.at.localeCompare(q.at)); return x.length ? <Card key={a} style={{ paddingVertical: 12 }}><H2 size={18}>{a}</H2>{x.map((y) => <Tick key={y.id} strike t={y.t} on={y.on} onPress={() => patch('shopping', y.id, { on: !y.on })} right={<Face id={y.personId} s={30} />} />)}</Card> : null; })}
           {shop.some((x) => x.on) ? <Btn tone="fog" t="Clear ticked items" onPress={() => { const x = shop.filter((y) => y.on); remove('shopping', x.map((y) => y.id)); say('Cleared', () => put('shopping', x)); }} /> : null}
@@ -45,7 +40,13 @@ export default function Household() {
             {p.goal ? <View style={{ height: 14, borderRadius: 7, backgroundColor: 'rgba(255,255,255,.6)', overflow: 'hidden' }}><View style={{ height: 14, borderRadius: 7, backgroundColor: T.ink, width: `${Math.max(0, Math.min(100, (stars / goal) * 100))}%` }} /></View> : null}
             {list.length ? <View style={{ backgroundColor: '#fff', borderRadius: R, paddingHorizontal: 16, paddingVertical: 4 }}>{list.map((c) => { const d = s.t.chore_done[`${c.id}-${today}`], on = !!d && !d.deleted; return <Tick key={c.id} t={c.t} on={on} onPress={() => tickChore(c.id, p.id, today, !on)} right={<Icon n={c.icon} />} />; })}</View> : <Btn tone="white" t="Choose chores" onPress={() => setKid(p.id)} />}
             {list.length ? <Btn t={`Hand the phone to ${p.name}`} onPress={() => router.push(`/kid/${p.id}`)} /> : null}
-          </View>); }) : <Txt c={T.sub} style={{ padding: 4 }}>Add a child in Settings to give them chores and stars.</Txt> : null}
+          </View>); }) : <Txt c={T.sub} style={{ padding: 4 }}>Add a child in Settings to give them chores and stars.</Txt> : null;
+  return (
+    <View style={{ flex: 1 }}>
+      <Page tabs max={wide ? 1200 : undefined}>
+        <H1 style={{ paddingHorizontal: 4 }}>Household</H1>
+        {tabs.length > 1 && !wide ? <Seg<Tab> items={tabs} value={tab} onChange={setTab} /> : null}
+        {wide ? <View style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>{tabs.map((x) => <View key={x.k} style={{ flex: 1, gap: 14 }}><H2 style={{ paddingHorizontal: 4 }}>{x.t}</H2>{part(x.k)}</View>)}</View> : <Fragment key={tab}>{part(tab)}</Fragment>}
       </Page>
       <Sheet open={!!meal} onClose={() => setMeal(null)} title={meal ? (meal.date === today ? 'Tonight' : dayName(meal.date)) : ''}>
         {meal ? <><Field label="Meal"><Input value={meal.t} onChangeText={(t) => setMeal({ ...meal, t })} placeholder="Tacos" /></Field><Field label="Anything to buy? (optional)"><Input value={need} onChangeText={setNeed} placeholder="Coriander, limes" /></Field>
