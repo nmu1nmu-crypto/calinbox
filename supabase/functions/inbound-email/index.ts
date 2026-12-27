@@ -4,7 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { fileKind, familyName, plain, same } from './lib.ts';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-const user = Deno.env.get('INBOUND_USER') || '', pass = Deno.env.get('INBOUND_PASS') || '', domain = Deno.env.get('INBOUND_DOMAIN') || 'in.calinbox.app';
+const user = Deno.env.get('INBOUND_USER') || '', pass = Deno.env.get('INBOUND_PASS') || '', domain = Deno.env.get('INBOUND_DOMAIN') || 'in.calinbox.squareup365.com';
 const MAX = 10 * 1024 * 1024;
 
 Deno.serve(async (req) => {

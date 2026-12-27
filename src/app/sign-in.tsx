@@ -22,6 +22,8 @@ export default function SignIn() {
       {step === 'email' ? <>
         <H1>What’s your email?</H1><Txt c={T.sub}>We’ll send you a code. There’s no password to remember.</Txt>
         <Field label="Email"><Input style={{ backgroundColor: '#fff' }} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" inputMode="email" placeholder="you@example.com" /></Field>
+        <Txt s={14} c={T.sub}>By continuing you agree to the terms of use.</Txt>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}><LinkBtn t="Terms of use" onPress={() => router.push('/terms')} /><LinkBtn t="How your data is handled" onPress={() => router.push('/privacy')} /></View>
         {bad ? <Warn box t={bad} /> : null}<View style={{ flex: 1 }} />
         <Btn t={busy ? 'Sending…' : 'Send me a code'} disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())} onPress={() => run(() => sendCode(email), () => setStep('code'))} />
         {signIn.apple ? <Btn tone="white" t="Continue with Apple" onPress={() => run(withApple, inside)} /> : null}

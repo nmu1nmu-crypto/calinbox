@@ -104,7 +104,7 @@ export const kids = (s: State) => people(s).filter((p) => p.kind === 'child');
 export const occ = (s: State, from: string, to: string) => expand(rows(s, 'events'), from, to);
 export const label = (s: State, id: Who) => (id === 'all' ? 'Everyone' : id === 'car' ? 'Carpool' : s.t.people[id]?.label || s.t.people[id]?.name || '');
 export const first = (s: State, id: Who) => (id === 'all' ? 'Everyone' : id === 'car' ? 'Carpool' : s.t.people[id]?.name || '');
-export const mail = (s: State) => (s.mailName ? `${s.mailName}@${BRAND.mailDomain}` : '');
+export const mail = (s: State) => (BRAND.forwarding && s.mailName ? `${s.mailName}@${BRAND.mailDomain}` : '');
 export const starsOf = (s: State, p: Person) => rows(s, 'chore_done').filter((d) => d.personId === p.id).length - (p.starsSpent || 0);
 
 export const log = (t: string, d: string) => {

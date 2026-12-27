@@ -1,0 +1,39 @@
+{
+  "updated": "27 December 2026",
+  "privacy": [
+    ["Who we are", "{name} is made by an independent developer, who is the data controller for the data described here. Email {contact} about anything on this page."],
+    ["Reading happens on your phone", "Messages, pictures and PDFs you share are read by your phone’s own software. They aren’t sent to an AI company, and they aren’t used to train anything."],
+    ["Originals don’t stay", "The message or picture is deleted from the app when you approve or discard the event, or after 7 days. We keep only the event you approved."],
+    ["Without an account", "Everything you add stays on your phone. We don’t receive it."],
+    ["With an account", "We store your email address and your family’s plan, so your family can share it: the names, colours and photos you give people, events, places, notes, chat messages, shopping, meals and chores. Only people you’ve invited can open it."],
+    ["Children", "We ask for a first name or nickname only. No surnames, no birthdays and no accounts for children. A grown-up adds and manages everything about a child."],
+    ["Calendars", "If you connect your phone’s calendar, the events you approve are added to it. If you check for clashes with a work calendar, we read only the times you’re busy. That stays on your phone and isn’t shown to your family."],
+    ["Forwarded emails", "If you use your family’s forwarding address, an email sent to it waits on our server until one of your phones collects it. It’s then deleted from the server. Anything not collected within 7 days is deleted too."],
+    ["Sitter links", "A sitter link shows event titles, times and initials, plus what to bring and places if you choose to include them. Anyone who has the link can open it until it runs out, which is within 7 days."],
+    ["Alerts", "If you allow alerts about changes, we store a code for your phone so we can reach it. The alert says only that the plan changed, not what changed or who it’s for."],
+    ["Companies that help us", "Supabase runs our server and stores accounts and family plans in London. Resend sends our emails, so it receives your email address and the message. Expo, Apple and Google deliver alerts, so they receive your phone’s code and the short alert. Some of them may handle data outside the UK, with the safeguards that UK law asks for."],
+    ["Why we’re allowed to use it", "We need your account details and plan to give you the app you asked for. We also have a legitimate interest in keeping it secure. Alerts and calendar access are used only if you allow them, and you can turn them off in your phone’s settings."],
+    ["How long we keep it", "We keep your plan until you delete it. Things you remove are cleared from our server within 180 days, and the list of recent changes after 30 days. If you delete your account, you’re removed straight away. If you’re the last grown-up in the family, the whole plan is deleted too."],
+    ["What we don’t do", "There are no adverts and no tracking, and we don’t sell your data."],
+    ["Your rights", "You can download everything or delete it for good in Settings. You can also email us to ask for a copy of your data, or to have it corrected or deleted. If you’re unhappy with our answer, you can complain to the Information Commissioner’s Office at ico.org.uk."]
+  ],
+  "terms": [
+    ["The app", "{name} helps a family keep one shared plan. By using it you agree to these terms. You need to be 18 or over to create an account."],
+    ["Check before you approve", "The app finds dates, times and places in what you share, and it can get them wrong. Check each event before you approve it. Don’t rely on it as your only reminder for anything important, such as medicine or collecting a child."],
+    ["Your family", "Only invite people you trust, because everyone you invite can see and change the plan. Only add details and photos of other people if you’re allowed to."],
+    ["Sitter links", "Anyone who has a sitter link can open it until it runs out, so only send it to the person it’s for."],
+    ["Fair use", "Don’t use the app to break the law, harass anyone or get at other people’s data. We may close accounts that do."],
+    ["Price", "The test version is free. If we add paid plans, we’ll show you the price first, and you’ll only pay if you choose to."],
+    ["This is a test version", "Things may change, stop working or be lost. Keep your own copy of anything important. You can download your plan in Settings."],
+    ["If something goes wrong", "We work to keep the app accurate and available, but we can’t promise it will always be error-free or online. We aren’t responsible for losses we couldn’t reasonably have expected. Nothing here limits rights that the law gives you."],
+    ["Changes", "We may update the app or these terms. If a change matters to you, we’ll tell you in the app."],
+    ["Law", "The law of England and Wales applies. If you live elsewhere in the UK, you can also use your local courts."],
+    ["Contact", "Questions about these terms? Email {contact}."]
+  ],
+  "help": [
+    ["Get in touch", "Email {contact} with a question, a problem or an idea. Tell us which phone you have and what you were doing. Please don’t send personal details about children."],
+    ["I didn’t get my sign-in code", "Check your junk folder, and check the email address for typing mistakes. Then ask for a new code in the app. Each code works once and lasts one hour."],
+    ["Delete your account", "Open Settings in the app, then “Delete my account”. This removes you and your email address from our server straight away. If you’re the last grown-up in the family, the whole plan is deleted too. If you can’t open the app, email {contact} from the address you signed up with and we’ll do it for you."],
+    ["Get a copy of your plan", "Open Settings in the app, then “Download everything”."]
+  ]
+}

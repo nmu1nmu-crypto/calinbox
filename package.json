@@ -65,7 +65,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
-    "build:web": "expo export -p web"
+    "build:web": "expo export -c -p web",
+    "build:site": "npm run build:web && node scripts/site.mjs"
   },
   "private": true,
   "license": "UNLICENSED"

@@ -14,3 +14,4 @@ expo-env.d.ts
 *.jks
 *.mobileprovision
 two-phones-*.png
+dist-site/

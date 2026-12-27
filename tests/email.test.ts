@@ -3,9 +3,9 @@ import { familyName, fileKind, plain, same } from '../supabase/functions/inbound
 
 describe('forwarded email', () => {
   it('finds the family from any address, and only on our own domain', () => {
-    expect(familyName([undefined, 'office@school.uk', 'K7M2ABCD-plum@in.calinbox.app'], 'in.calinbox.app')).toBe('k7m2abcd-plum');
-    expect(familyName(['k7m2abcd-plum@evil.app', 'k7m2abcd-plum@in.calinbox.app.evil.com'], 'in.calinbox.app')).toBe('');
-    expect(familyName(["x' or 1=1@in.calinbox.app"], 'in.calinbox.app')).toBe('');
+    expect(familyName([undefined, 'office@school.uk', 'K7M2ABCD-plum@in.calinbox.squareup365.com'], 'in.calinbox.squareup365.com')).toBe('k7m2abcd-plum');
+    expect(familyName(['k7m2abcd-plum@evil.app', 'k7m2abcd-plum@in.calinbox.squareup365.com.evil.com'], 'in.calinbox.squareup365.com')).toBe('');
+    expect(familyName(["x' or 1=1@in.calinbox.squareup365.com"], 'in.calinbox.squareup365.com')).toBe('');
   });
   it('goes by what a file is, not what it says it is', () => {
     expect(fileKind(new TextEncoder().encode('%PDF-1.7'))?.ext).toBe('pdf');

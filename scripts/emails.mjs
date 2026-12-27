@@ -2,10 +2,11 @@
 // Run: node scripts/emails.mjs
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-const name = readFileSync('src/brand.ts', 'utf8').match(/name: '([^']+)'/)[1];
+const brand = readFileSync('src/brand.ts', 'utf8'), get = (k) => brand.match(new RegExp(`${k}: '([^']+)'`))[1];
+const name = get('name'), site = get('site'), contact = get('contact');
 const LOGO = 'https://pxtsfnlxsyizpqwdtolg.supabase.co/storage/v1/object/public/brand/logo-email.png';
 const IGNORE = `If you didn't ask for this, you can ignore this email. Nobody can get in without the code.`;
-const SECURE = `If this wasn't you, change your email account's password straight away, because your sign-in codes are sent there.`;
+const SECURE = `If this wasn't you, change your email account's password straight away, because your sign-in codes are sent there. Then email ${contact}.`;
 const code = '{{ .Token }}';
 
 const MAILS = {
@@ -50,6 +51,7 @@ ${m.code ? `<table role="presentation" width="100%" cellpadding="0" cellspacing=
 <tr><td style="padding:20px 8px 0;${font};font-size:12px;line-height:1.55;color:#51605B">
 <p style="margin:0 0 8px"><strong>Your privacy.</strong> We use your email address to sign you in and to tell you about your account, not for adverts, and we don't sell it. Accounts and shared family plans are stored in London. You can read how your data is handled, download it or delete it for good in the app's Settings.</p>
 <p style="margin:0">${name} sent this to {{ .Email }} because of activity on an account using this address. It's a service email, not marketing.</p>
+<p style="margin:8px 0 0"><a href="${site}/privacy" style="color:#14211D">Privacy</a> &nbsp; <a href="${site}/terms" style="color:#14211D">Terms</a> &nbsp; <a href="${site}/help" style="color:#14211D">Help</a> &nbsp; <a href="mailto:${contact}" style="color:#14211D">${contact}</a></p>
 </td></tr>
 </table>
 </td></tr></table>
