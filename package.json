@@ -66,5 +66,6 @@
     "lint": "eslint src tests",
     "build:web": "expo export -p web"
   },
-  "private": true
+  "private": true,
+  "license": "UNLICENSED"
 }
