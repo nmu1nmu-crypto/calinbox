@@ -1,0 +1,168 @@
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { CalEvent, Occ, Person, Who } from '../core/types';
+import { clock } from '../core/dates';
+import { BRAND } from '../brand';
+import { useStore } from '../data/store';
+import { EASE, R, T, font, pale } from './theme';
+import { HAIR, ICONS, MARK, STAR, type IconKey } from './paths';
+
+let still = false;
+AccessibilityInfo.isReduceMotionEnabled().then((x) => { still = x; }).catch(() => {});
+AccessibilityInfo.addEventListener('reduceMotionChanged', (x) => { still = x; });
+export const ms = (n: number) => (still ? 0 : n);
+const native = Platform.OS !== 'web';
+
+type W = 400 | 500 | 600 | 700 | 800;
+export const Txt = ({ s = 16, w = 400, c, l, style, ...p }: TextProps & { s?: number; w?: W; c?: string; l?: number }) => <RNText maxFontSizeMultiplier={1.6} {...p} style={[font(s, w, l), c ? { color: c } : null, style]} />;
+export const H1 = ({ children, size = 29, style }: { children: ReactNode; size?: number; style?: TextProps['style'] }) => <Txt accessibilityRole="header" s={size} w={700} l={1.1} style={style}>{children}</Txt>;
+export const H2 = ({ children, size = 20, style }: { children: ReactNode; size?: number; style?: TextProps['style'] }) => <Txt accessibilityRole="header" s={size} w={700} l={1.18} style={style}>{children}</Txt>;
+
+export const Icon = ({ n, s = 24, c = T.ink, w = 2.1 }: { n: IconKey; s?: number; c?: string; w?: number }) => (
+  <Svg width={s} height={s} viewBox="0 0 24 24" fill="none"><Path d={ICONS[n]} stroke={c} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" /></Svg>
+);
+export const Star = ({ s = 24, c = T.ink }: { s?: number; c?: string }) => <Svg width={s} height={s} viewBox="0 0 24 24"><Path d={STAR} fill={c} /></Svg>;
+export const Mark = ({ s = 32, c = T.ink }: { s?: number; c?: string }) => <Svg width={s} height={s} viewBox="0 0 32 32"><Path d={MARK} fill={c} fillRule="evenodd" /></Svg>;
+export const Wordmark = ({ s = 26 }: { s?: number }) => (
+  <View style={[row, { gap: 10 }]} accessible accessibilityLabel={BRAND.name}><Mark s={s * 1.3} /><Txt s={s} w={500}>{BRAND.wordmark[0]}<Txt s={s} w={700}>{BRAND.wordmark[1]}</Txt></Txt></View>
+);
+
+type Who_ = { person?: Person; id?: Who; s?: number };
+/** A photo if there is one, otherwise a drawing. The name always appears as text nearby, so this is hidden from screen readers. */
+export const Face = ({ person, id, s = 44 }: Who_) => {
+  const st = useStore(), p = person || (id ? st.t.people[id] : undefined);
+  const color = p?.color || (id === 'all' ? T.everyone : T.none), ring = Math.max(1.5, s / 28);
+  const box: ViewStyle = { width: s, height: s, borderRadius: s / 2, backgroundColor: color, overflow: 'hidden', borderWidth: ring, borderColor: p?.photo ? color : '#fff', flexShrink: 0 };
+  if (p?.photo) return <View style={box} aria-hidden><Image source={{ uri: p.photo }} style={{ width: '100%', height: '100%', borderRadius: s / 2 }} /></View>;
+  if (!p) return <View style={[box, center]} aria-hidden><Icon n={id === 'car' ? 'car' : id === 'all' ? 'people' : 'plus'} s={s * 0.55} /></View>;
+  return (
+    <View style={box} aria-hidden><Svg width="100%" height="100%" viewBox="0 0 40 40">
+      <Path d="M8 40c1-6 6-8 12-8s11 2 12 8z" fill="#fff" /><Circle cx={20} cy={22} r={12} fill={p.skin} /><Path d={HAIR[p.hair]} fill="#2B1B2E" fillRule="evenodd" />
+      <Circle cx={15.8} cy={22.5} r={1.6} fill={T.ink} /><Circle cx={24.2} cy={22.5} r={1.6} fill={T.ink} /><Path d="M16 27q4 3.5 8 0" fill="none" stroke={T.ink} strokeWidth={1.7} strokeLinecap="round" />
+    </Svg></View>
+  );
+};
+
+export const row: ViewStyle = { flexDirection: 'row', alignItems: 'center' };
+export const center: ViewStyle = { alignItems: 'center', justifyContent: 'center' };
+
+export const Tap = ({ style, children, ...p }: Omit<PressableProps, 'style' | 'children'> & { style?: StyleProp<ViewStyle>; children?: ReactNode }) => (
+  <Pressable accessibilityRole="button" {...p} style={({ pressed }) => [style, pressed && !p.disabled ? { opacity: 0.85, transform: [{ scale: 0.98 }] } : null, p.disabled ? { opacity: 0.5 } : null]}>{children}</Pressable>
+);
+type Tone = 'ink' | 'fog' | 'white' | 'red';
+const TONE: Record<Tone, [string, string]> = { ink: [T.ink, '#fff'], fog: [T.fog, T.ink], white: ['#fff', T.ink], red: [T.red, '#fff'] };
+export const Btn = ({ t, onPress, tone = 'ink', disabled }: { t: string; onPress: () => void; tone?: Tone; disabled?: boolean }) => (
+  <Tap onPress={onPress} disabled={disabled} style={[center, { minHeight: 58, borderRadius: R, backgroundColor: TONE[tone][0], paddingHorizontal: 16, paddingVertical: 10 }]}><Txt s={18} w={700} c={TONE[tone][1]} style={{ textAlign: 'center', letterSpacing: 0 }}>{t}</Txt></Tap>
+);
+export const Small = ({ t, onPress, tone = 'ink', icon, disabled, style }: { t: string; onPress: () => void; tone?: Tone; icon?: IconKey; disabled?: boolean; style?: StyleProp<ViewStyle> }) => (
+  <Tap onPress={onPress} disabled={disabled} style={[row, { minHeight: 44, borderRadius: R, backgroundColor: TONE[tone][0], paddingHorizontal: 18, gap: 8, justifyContent: 'center' }, style]}>{icon ? <Icon n={icon} s={20} c={TONE[tone][1]} /> : null}<Txt s={15} w={700} c={TONE[tone][1]}>{t}</Txt></Tap>
+);
+export const IconBtn = ({ n, label, onPress, c, s = 24, style, children }: { n: IconKey; label: string; onPress: () => void; c?: string; s?: number; style?: StyleProp<ViewStyle>; children?: ReactNode }) => (
+  <Tap onPress={onPress} accessibilityLabel={label} style={[center, { width: 44, height: 44 }, style]}><Icon n={n} s={s} c={c} />{children}</Tap>
+);
+export const LinkBtn = ({ t, onPress, c }: { t: string; onPress: () => void; c?: string }) => <Tap onPress={onPress} style={{ minHeight: 44, justifyContent: 'center' }}><Txt w={700} c={c}>{t}</Txt></Tap>;
+
+export const Input = ({ style, ...p }: TextInputProps) => <TextInput placeholderTextColor={T.sub} autoCorrect={false} {...p} style={[font(16, 500), { lineHeight: undefined, height: 52, borderRadius: R, backgroundColor: T.fog, paddingHorizontal: 16 }, style]} />;
+export const Field = ({ label, children, style }: { label: string; children: ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[{ gap: 6 }, style]}><Txt s={15} w={600}>{label}</Txt>{children}</View>;
+
+export const Card = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[{ backgroundColor: T.fog, borderRadius: R, paddingHorizontal: 18 }, style]}>{children}</View>;
+
+export const Tick = ({ t, sub, on, onPress, right, strike }: { t: string; sub?: string; on: boolean; onPress: () => void; right?: ReactNode; strike?: boolean }) => (
+  <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={sub ? `${t}, ${sub}` : t} onPress={onPress} style={[row, { gap: 12, minHeight: 50, paddingVertical: 6 }]}>
+    <View style={[center, { width: 24, height: 24, borderRadius: 4, borderWidth: on ? 0 : 1.5, borderColor: T.off, backgroundColor: on ? T.ink : '#fff' }]}>{on ? <Icon n="check" s={20} c="#fff" w={3} /> : null}</View>
+    <View style={{ flex: 1 }}><Txt w={500} style={strike && on ? { textDecorationLine: 'line-through', color: T.sub } : null}>{t}</Txt>{sub ? <Txt s={14} c={T.sub}>{sub}</Txt> : null}</View>{right}
+  </Pressable>
+);
+export const Toggle = ({ label, sub, on, onPress, last }: { label: string; sub?: string; on: boolean; onPress: () => void; last?: boolean }) => (
+  <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={label} onPress={onPress} style={[row, { gap: 12, minHeight: 56, paddingVertical: 8 }, last ? null : line]}>
+    <View style={{ flex: 1 }}><Txt w={500}>{label}</Txt>{sub ? <Txt s={13} c={T.sub}>{sub}</Txt> : null}</View>
+    <View style={{ width: 56, height: 34, borderRadius: 17, padding: 3, backgroundColor: on ? T.ink : T.off, alignItems: on ? 'flex-end' : 'flex-start' }}><View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#fff' }} /></View>
+  </Pressable>
+);
+export const line: ViewStyle = { borderBottomWidth: 1, borderBottomColor: T.line };
+export const RowLink = ({ t, v, onPress, c, last }: { t: string; v?: string; onPress: () => void; c?: string; last?: boolean }) => (
+  <Tap onPress={onPress} style={[row, { gap: 10, minHeight: 56 }, last ? null : line]}><Txt w={500} c={c} style={{ flex: 1 }}>{t}</Txt>{v ? <Txt c={T.sub} numberOfLines={1} style={{ maxWidth: 170 }}>{v}</Txt> : null}<Icon n="right" s={20} c={T.sub} /></Tap>
+);
+
+export const Seg = <K extends string>({ items, value, onChange }: { items: { k: K; t: string }[]; value: K; onChange: (k: K) => void }) => {
+  const [w, setW] = useState(0), i = Math.max(0, items.findIndex((x) => x.k === value)), x = useRef(new Animated.Value(i)).current;
+  useEffect(() => { Animated.timing(x, { toValue: i, duration: ms(250), easing: EASE, useNativeDriver: native }).start(); }, [i, x]);
+  const cell = Math.max(0, w - 8) / items.length;
+  return (
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ backgroundColor: T.fog, borderRadius: R, padding: 4, flexDirection: 'row' }} accessibilityRole="tablist">
+      {w ? <Animated.View style={{ position: 'absolute', left: 4, top: 4, bottom: 4, width: cell, borderRadius: R - 2, backgroundColor: T.ink, transform: [{ translateX: Animated.multiply(x, cell) }] }} /> : null}
+      {items.map((v) => <Pressable key={v.k} accessibilityRole="tab" aria-selected={v.k === value} accessibilityState={{ selected: v.k === value }} onPress={() => onChange(v.k)} style={[center, { flex: 1, minHeight: 44 }]}><Txt s={15} w={700} c={v.k === value ? '#fff' : T.ink}>{v.t}</Txt></Pressable>)}
+    </View>
+  );
+};
+
+/** Who's taking this: big faces to tap. */
+export const PickWho = ({ ids, value, onChange, h = 92 }: { ids: Who[]; value: Who; onChange: (w: Who) => void; h?: number }) => {
+  const s = useStore();
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{ids.map((id) => { const p = s.t.people[id], on = id === value; return (
+    <Tap key={id} onPress={() => onChange(id)} aria-pressed={on} accessibilityState={{ selected: on }} style={[center, { flexGrow: 1, flexBasis: 92, height: h, borderRadius: R, borderWidth: 3, borderColor: on ? T.ink : 'transparent', backgroundColor: p ? pale(p.color) : T.fog, gap: 4 }]}><Face id={id} s={h > 80 ? 44 : 32} /><Txt s={15} w={700} numberOfLines={1}>{id === 'all' ? 'Everyone' : id === 'car' ? 'Carpool' : p?.label || p?.name}</Txt></Tap>
+  ); })}</View>;
+};
+
+export const colorOf = (people: Record<string, Person>, id: Who) => people[id]?.color || T.everyone;
+
+export const whoLine = (s: ReturnType<typeof useStore>, e: CalEvent) => {
+  const n = (id: Who) => s.t.people[id]?.label || s.t.people[id]?.name || (id === 'car' ? 'Carpool' : ''), kid = s.t.people[e.kid];
+  if (!e.start && !e.who) return kid ? kid.name + ', all day' : 'All day';
+  if (!kid) return e.who ? n(e.who) : 'Everyone';
+  if (kid.kind === 'adult') return kid.name;
+  return `${kid.name}, ${e.who ? n(e.who) + (e.who === 'car' ? '' : ' driving') : 'no driver yet'}`;
+};
+export const EventRow = ({ e, onPress }: { e: Occ; onPress: () => void }) => {
+  const s = useStore(), c = colorOf(s.t.people, e.kid);
+  return (
+    <Tap onPress={onPress} accessibilityLabel={`${e.title}, ${e.start ? clock(e.start) : 'all day'}, ${whoLine(s, e)}`} style={[row, { gap: 12, minHeight: 60, borderRadius: 12, backgroundColor: s.t.people[e.kid] ? pale(c) : T.fog, paddingVertical: 8, paddingLeft: 10, paddingRight: 14 }]}>
+      <View style={[center, { width: 36, height: 36, borderRadius: 10, backgroundColor: c }]}><Icon n={e.icon} s={22} /></View>
+      <View style={{ flex: 1 }}><Txt s={17} w={700} l={1.2}>{e.title}</Txt><Txt s={14} w={500}>{whoLine(s, e)}</Txt></View>
+      <Txt s={15} w={600}>{e.start ? clock(e.start) : 'All day'}</Txt>
+    </Tap>
+  );
+};
+
+export const Warn = ({ t, box }: { t: string; box?: boolean }) => (
+  <View accessibilityRole="alert" style={[{ flexDirection: 'row', gap: 8 }, box ? { backgroundColor: T.warnBg, borderRadius: R, paddingVertical: 14, paddingHorizontal: 16 } : null]}><Icon n="warn" s={box ? 22 : 20} c={T.warn} /><Txt s={box ? 15 : 14} w={600} c={T.warn} style={{ flex: 1 }}>{t}</Txt></View>
+);
+
+/** A scrolling page with room for the notch, the keyboard and, on tabs, the bar. */
+export const Page = ({ children, bg = T.bg, tabs, foot, gap = 14, pad = 16, head }: { children: ReactNode; bg?: string; tabs?: boolean; foot?: ReactNode; gap?: number; pad?: number; head?: ReactNode }) => {
+  const i = useSafeAreaInsets();
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: bg }}>
+      {head}
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingTop: head ? 0 : Math.max(i.top, 12) + 8, paddingHorizontal: pad, paddingBottom: foot || tabs ? 24 : i.bottom + 24, gap }}>{children}</ScrollView>
+      {foot ? <View style={{ paddingHorizontal: 18, paddingTop: 10, paddingBottom: Math.max(i.bottom, 14) + 4, gap: 8, borderTopWidth: bg === T.bg ? 1 : 0, borderTopColor: T.fog }}>{foot}</View> : null}
+    </KeyboardAvoidingView>
+  );
+};
+export const Back = ({ onPress, label = 'Back' }: { onPress: () => void; label?: string }) => <IconBtn n="back" s={26} label={label} onPress={onPress} style={{ marginLeft: -10 }} />;
+
+/** A panel that slides up from the bottom. */
+export const Sheet = ({ title, open, onClose, children }: { title: string; open: boolean; onClose: () => void; children: ReactNode }) => {
+  const [on, setOn] = useState(open), y = useRef(new Animated.Value(open ? 0 : 1)).current, i = useSafeAreaInsets();
+  useEffect(() => {
+    if (open) setOn(true);
+    Animated.timing(y, { toValue: open ? 0 : 1, duration: ms(open ? 400 : 200), easing: EASE, useNativeDriver: native }).start(({ finished }) => { if (finished && !open) setOn(false); });
+  }, [open, y]);
+  if (!on && !open) return null;
+  return (
+    <View style={[StyleSheet.absoluteFill, { zIndex: 20 }]} accessibilityViewIsModal>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: T.scrim, opacity: y.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}><Pressable accessibilityLabel="Close" style={{ flex: 1 }} onPress={onClose} /></Animated.View>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Animated.View role="dialog" aria-label={title} style={{ maxHeight: '88%', backgroundColor: T.bg, borderTopLeftRadius: R, borderTopRightRadius: R, paddingTop: 16, transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [0, 700] }) }] }}>
+          <View style={[row, { paddingLeft: 20, paddingRight: 10 }]}><H2 size={24} style={{ flex: 1 }}>{title}</H2><IconBtn n="x" label="Close" onPress={onClose} /></View>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: 12, paddingBottom: Math.max(i.bottom, 16) + 12, gap: 14 }}>{children}</ScrollView>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+};
+export const Tile = ({ n, t, onPress }: { n: IconKey; t: string; onPress: () => void }) => (
+  <Tap onPress={onPress} style={{ flexGrow: 1, flexBasis: '45%', minHeight: 104, borderRadius: R, backgroundColor: T.fog, padding: 16, justifyContent: 'space-between', gap: 14 }}><Icon n={n} s={28} /><Txt s={17} w={700} l={1.15}>{t}</Txt></Tap>
+);

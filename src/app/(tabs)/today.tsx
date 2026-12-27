@@ -1,0 +1,58 @@
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { View } from 'react-native';
+import type { Occ } from '../../core/types';
+import { clock, dayLong, plus } from '../../core/dates';
+import { lanes } from '../../core/layout';
+import { liftsToSort } from '../../core/clash';
+import { onDay } from '../../core/recur';
+import { label, occ, packFor, people, rows, set, setDriver, stamp, tickNeed, useLive, useStore } from '../../data/store';
+import { R, T, pale } from '../../ui/theme';
+import { Card, EventRow, Face, H1, H2, Icon, IconBtn, Page, Sheet, Tap, Tick, Txt, center, colorOf, row } from '../../ui/kit';
+
+export const openEvent = (e: Occ) => router.push({ pathname: '/event/[id]', params: { id: e.id, day: e.day } });
+export default function Today() {
+  const s = useStore(), { today } = useLive(), [w, setW] = useState(0), [news, setNews] = useState(false);
+  const all = people(s), list = useMemo(() => onDay(occ(s, today, today), today), [s, today]);
+  // Four people fit side by side on a phone. Bigger families see children and whoever is busy first.
+  const cols = all.length <= 5 ? all : [...all].sort((a, b) => Number(list.some((e) => [e.kid, e.who, e.back].includes(b.id))) - Number(list.some((e) => [e.kid, e.who, e.back].includes(a.id)))).slice(0, 5).sort((a, b) => a.order - b.order);
+  const L = useMemo(() => lanes(list, cols), [list, cols]), cw = Math.max(0, w - 38) / Math.max(1, cols.length);
+  const lifts = liftsToSort(list, all), whole = list.filter((e) => !e.start), pack = packFor(s, today, new Date().getHours());
+  const tomorrow = useMemo(() => onDay(occ(s, plus(today, 1), plus(today, 1)), plus(today, 1)), [s, today]);
+  const act = rows(s, 'activity').sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30), unseen = act.filter((a) => a.at > s.seenChanges && a.personId !== s.me).length;
+  const brief = lifts.length ? (lifts.length === 1 ? 'One lift to sort, then you’re set' : `${lifts.length} lifts to sort today`) : list.length ? 'You’re all set for today' : 'Nothing planned today';
+  const n = s.inbox.length, me = s.t.people[s.me];
+  return (
+    <View style={{ flex: 1 }}>
+      <Page tabs pad={0}>
+        <View style={{ paddingLeft: 20, paddingRight: 10 }}>
+          <View style={row}><Txt w={600} style={{ flex: 1 }}>{dayLong(today)}</Txt>
+            <IconBtn n="bell" label={unseen ? `What’s changed, ${unseen} new` : 'What’s changed'} onPress={() => setNews(true)}>{unseen ? <View style={{ position: 'absolute', right: 9, top: 8, width: 12, height: 12, borderRadius: 6, backgroundColor: T.red, borderWidth: 2, borderColor: T.bg }} /> : null}</IconBtn>
+            <Tap accessibilityLabel="Settings" onPress={() => router.push('/settings')} style={[center, { width: 48, height: 48 }]}><Face person={me} s={36} /></Tap></View>
+          <H1 style={{ paddingTop: 4, paddingRight: 20 }}>{brief}</H1>
+        </View>
+        {whole.length ? <View style={{ paddingHorizontal: 16, gap: 6 }}>{whole.map((e) => <EventRow key={e.key} e={e} onPress={() => openEvent(e)} />)}</View> : null}
+        <View style={{ paddingLeft: 8, paddingRight: 12 }} onLayout={(e) => setW(e.nativeEvent.layout.width - 20)}>
+          <View style={{ flexDirection: 'row', paddingLeft: 38 }}>{cols.map((p) => <Tap key={p.id} accessibilityLabel={`${p.name}’s day`} onPress={() => router.navigate({ pathname: '/calendar', params: { only: p.id } })} style={{ flex: 1, alignItems: 'center', gap: 5, paddingTop: 4, paddingBottom: 8 }}><Face person={p} s={44} /><Txt s={14} w={700} numberOfLines={1}>{p.name}</Txt></Tap>)}</View>
+          <View style={{ height: L.height, marginTop: 8 }}>
+            {L.lines.map((h) => <View key={h.t + h.top} aria-hidden style={[row, { position: 'absolute', left: 0, right: 0, top: h.top - 9, height: 18, gap: 6 }]}><Txt s={12} w={500} c={T.sub} style={{ width: 32, textAlign: 'right' }}>{h.t}</Txt><View style={{ flex: 1, height: 1, backgroundColor: T.line }} /></View>)}
+            <View style={{ position: 'absolute', left: 38, right: 0, top: 0, bottom: 0 }}>
+              {L.gaps.map((g) => <View key={g.top} style={[center, { position: 'absolute', left: 2, right: 2, top: g.top, height: 44, borderRadius: 10, backgroundColor: T.fog }]}><Txt s={14} w={500} c={T.sub}>{g.t}</Txt></View>)}
+              {w ? L.blocks.map((b) => { const slot = (cw * b.span) / b.slots; return <Tap key={b.key} accessibilityLabel={`${b.t}, ${b.sub}${b.color !== 'all' ? ', ' + label(s, b.color) : ''}`} onPress={() => openEvent(b.occ)} style={{ position: 'absolute', left: b.col * cw + b.slot * slot, width: slot, top: b.top, height: b.h, borderWidth: 2, borderColor: T.bg, borderRadius: 12, backgroundColor: colorOf(s.t.people, b.color), paddingHorizontal: 6, paddingTop: 3, overflow: 'hidden' }}><Txt s={13} w={700} l={1.2} numberOfLines={b.h > 58 ? 2 : 1}>{b.t}</Txt><Txt s={12} w={500} l={1.2} numberOfLines={1}>{b.sub}</Txt></Tap>; }) : null}
+              {w ? L.asks.map((a) => <Tap key={a.key} accessibilityLabel={`${label(s, a.person.id)} takes ${label(s, a.occ.kid)} to ${a.occ.title} at ${clock(a.occ.start)}`} onPress={() => setDriver(a.occ, 'who', a.person.id)} style={[center, { position: 'absolute', left: a.col * cw + 1, width: cw - 2, top: a.top + 1, height: a.h - 2, borderWidth: 2, borderStyle: 'dashed', borderColor: T.ink, borderRadius: 12, backgroundColor: T.bg }]}><Txt s={15} w={700} numberOfLines={1}>{label(s, a.person.id)}?</Txt></Tap>) : null}
+            </View>
+          </View>
+        </View>
+        <View style={{ paddingHorizontal: 16, gap: 14 }}>
+          {lifts.length ? <Txt s={15} c={T.sub}>Tap a dashed box to choose who takes {lifts.length === 1 ? `${label(s, lifts[0].kid)} to ${lifts[0].title.toLowerCase()} at ${clock(lifts[0].start)}` : 'them'}.</Txt> : null}
+          {n ? <Tap onPress={() => router.navigate('/inbox')} style={[row, { gap: 12, minHeight: 60, borderRadius: R, backgroundColor: T.ink, paddingHorizontal: 16 }]}><Icon n="inbox" c="#fff" /><Txt s={17} w={700} c="#fff" style={{ flex: 1 }}>{n} to check in your inbox</Txt><Icon n="right" s={22} c="#fff" /></Tap> : null}
+          {pack.items.length ? <View><H2 style={{ padding: 4, paddingBottom: 8 }}>{pack.title}</H2><Card style={{ paddingVertical: 6, paddingHorizontal: 16 }}>{pack.items.map(({ o, n: x }) => <Tick key={o.key + x.t} t={x.t} sub={o.title} on={x.on} onPress={() => tickNeed(o, x.t)} right={<Face id={o.kid} s={30} />} />)}</Card></View> : null}
+          {tomorrow.length ? <View style={{ gap: 6 }}><H2 style={{ padding: 4, paddingBottom: 2 }}>Tomorrow</H2>{tomorrow.map((e) => <EventRow key={e.key} e={e} onPress={() => openEvent(e)} />)}</View> : null}
+        </View>
+      </Page>
+      <Sheet open={news} onClose={() => { setNews(false); set({ seenChanges: stamp() }); }} title="What’s changed">
+        {act.length ? act.map((a) => <View key={a.id} style={[row, { gap: 12, borderRadius: R, backgroundColor: pale(colorOf(s.t.people, a.personId)), padding: 12 }]}><Face id={a.personId} s={42} /><View style={{ flex: 1 }}><Txt w={600}>{a.t}</Txt><Txt s={14} w={500}>{a.d}</Txt></View></View>) : <Txt c={T.sub}>When someone moves a plan or takes on a lift, it shows here.</Txt>}
+      </Sheet>
+    </View>
+  );
+}

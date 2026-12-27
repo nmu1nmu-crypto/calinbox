@@ -1,0 +1,123 @@
+/** Accounts and the shared copy of the plan. The app works without this; it only adds sharing and backup. */
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { Platform } from 'react-native';
+import type { Row, TableName } from '../core/types';
+import { pushToken } from '../platform/alerts';
+import { saveBytes, wipe } from '../platform/files';
+import { vault } from '../platform/session';
+import { afterChange, flush, fresh, get, getLive, patch, put, rows, set, setLive, type State } from './store';
+import { readShared } from './read';
+import { BRAND } from '../brand';
+
+const URL_ = process.env.EXPO_PUBLIC_SUPABASE_URL || '', KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY || '';
+export const hasServer = !!URL_ && !!KEY;
+export const signIn = { apple: process.env.EXPO_PUBLIC_APPLE_SIGN_IN === '1' && Platform.OS === 'ios', google: process.env.EXPO_PUBLIC_GOOGLE_SIGN_IN === '1' };
+export const db: SupabaseClient | null = hasServer ? createClient(URL_, KEY, { auth: { storage: vault as any, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }) : null;
+
+const friendly = (m: string) => (/expired|invalid|token/i.test(m) ? 'That code isn’t right or has run out. Ask for a new one.' : /rate|seconds|many/i.test(m) ? 'Please wait a minute before asking for another code.' : /network|fetch/i.test(m) ? 'No connection. Try again when you’re online.' : 'Something went wrong. Please try again.');
+export const sendCode = async (email: string) => { const { error } = await db!.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } }); return error ? friendly(error.message) : ''; };
+export const checkCode = async (email: string, token: string) => { const { error } = await db!.auth.verifyOtp({ email: email.trim(), token: token.replace(/\D/g, ''), type: 'email' }); return error ? friendly(error.message) : ''; };
+export const withIdToken = async (provider: 'apple' | 'google', token: string, nonce?: string) => { const { error } = await db!.auth.signInWithIdToken({ provider, token, nonce }); return error ? friendly(error.message) : ''; };
+const userId = async () => (await db?.auth.getSession())?.data.session?.user.id || '';
+
+/** After signing in: open the family this person already has, if any. */
+export const openFamily = async (): Promise<boolean> => {
+  const u = await userId(); if (!u) return false;
+  const { data } = await db!.from('families').select('id, mail_name').maybeSingle();
+  if (!data) return false;
+  if (get().familyId !== data.id) set({ ...fresh(), mode: 'account', familyId: data.id, mailName: data.mail_name });
+  await sync();
+  const me = rows(get(), 'people').find((p) => p.userId === u);
+  set({ me: me?.id || get().me, onboarded: !!me && get().settings.ai !== null }); return !!me;
+};
+/** Moves the plan on this phone into a new shared family. */
+export const startFamily = async (): Promise<string> => {
+  const u = await userId(); if (!u) return 'Please sign in first.';
+  const { data, error } = await db!.rpc('create_family').single<{ id: string; mail_name: string }>();
+  if (error || !data) return friendly(error?.message || '');
+  const s = get(), dirty: State['dirty'] = {};
+  for (const [k, t] of Object.entries(s.t)) for (const r of Object.values(t) as Row[]) if (!r.deleted) dirty[`${k}:${r.id}`] = r.updatedAt;
+  set({ mode: 'account', familyId: data.id, mailName: data.mail_name, dirty });
+  patch('people', s.me, { userId: u }); await sync(); return '';
+};
+export const invite = async (person: string): Promise<{ code?: string; error?: string }> => { await sync(); const { data, error } = await db!.rpc('create_invite', { person }); return error ? { error: friendly(error.message) } : { code: data as string }; };
+export const join = async (code: string): Promise<string> => { const { error } = await db!.rpc('join_family', { code }); if (error) return /already/.test(error.message) ? 'You’re already in a family. Delete that account first.' : 'That invite isn’t right or has run out. Ask for a new one.'; await openFamily(); return ''; };
+export const sitterLink = async (hours: number, needs: boolean, places: boolean): Promise<{ url?: string; error?: string }> => {
+  await sync(); const { data, error } = await db!.rpc('create_sitter_link', { hours, needs, places });
+  if (error) return { error: friendly(error.message) };
+  const url = `${process.env.EXPO_PUBLIC_WEB_URL || BRAND.site}/s/${data}`; set({ sitter: { url, expires: new Date(Date.now() + hours * 36e5).toISOString() } }); return { url };
+};
+export const endSitterLinks = async () => { const { error } = await db!.from('sitter_links').delete().eq('family_id', get().familyId); if (!error) set({ sitter: null }); return !error; };
+export const sitterPlan = async (token: string) => { const { data } = await db!.rpc('sitter_plan', { token }); return data as any; };
+
+/** Deletes the account, or just clears this phone when there isn't one. */
+export const deleteEverything = async (): Promise<string> => {
+  if (get().mode === 'account' && db) { const { error } = await db.rpc('delete_my_account'); if (error) return friendly(error.message); await db.auth.signOut({ scope: 'local' }).catch(() => {}); }
+  stop(); wipe(); set(fresh()); await flush(); return '';
+};
+export const signOut = async () => { await sync(); await db?.auth.signOut({ scope: 'local' }); stop(); wipe(); set(fresh()); await flush(); };
+
+// ------------------------------------------------------------------ swapping changes
+let busy = false, again = false;
+export const sync = async (): Promise<void> => {
+  const s0 = get(); if (!db || s0.mode !== 'account' || !s0.familyId) return;
+  if (busy) { again = true; return; }
+  busy = true;
+  try {
+    const sent = Object.entries(get().dirty); let shared = false;
+    for (let i = 0; i < sent.length; i += 100) {
+      const part = sent.slice(i, i + 100).map(([k, at]) => { const c = k.indexOf(':'); return { kind: k.slice(0, c) as TableName, id: k.slice(c + 1), at, k }; });
+      const body = part.flatMap(({ kind, id, at }) => { const r = get().t[kind][id] as Row | undefined; if (!r) return []; const { updatedAt: _u, deleted, id: _i, ...data } = r as any; return [{ family_id: s0.familyId, kind, id, data: deleted ? {} : data, updated_at: at, deleted: !!deleted }]; });
+      if (body.length) { const { error } = await db.from('rows').upsert(body, { onConflict: 'family_id,kind,id' }); if (error) throw error; }
+      shared ||= part.some((x) => x.kind === 'events' || x.kind === 'messages');
+      set((s) => { const d = { ...s.dirty }; for (const { k, at } of part) if (d[k] === at) delete d[k]; return { dirty: d }; });
+    }
+    for (;;) {
+      const { data, error } = await db.from('rows').select('kind, id, data, updated_at, deleted, seq').gt('seq', get().cursor).order('seq').limit(500);
+      if (error) throw error;
+      if (!data.length) break;
+      set((s) => {
+        const t = { ...s.t } as any;
+        for (const r of data) { if (s.dirty[`${r.kind}:${r.id}`]) continue; if (!t[r.kind]) continue; t[r.kind] = { ...t[r.kind], [r.id]: { ...(r.data as object), id: r.id, updatedAt: r.updated_at, ...(r.deleted ? { deleted: true } : {}) } }; }
+        return { t, cursor: Number(data[data.length - 1].seq) };
+      });
+      if (data.length < 500) break;
+    }
+    if (shared) void db.functions.invoke('notify', { body: { what: 'changed' } }).catch(() => {});
+    setLive({ syncing: 'on' });
+    void collectMail();
+  } catch { setLive({ syncing: 'offline' }); } finally { busy = false; if (again) { again = false; void sync(); } }
+};
+
+let collecting = false;
+/** Takes forwarded emails off the server, then reads them here. The first parent's phone to ask gets each one. */
+const collectMail = async () => {
+  if (!db || collecting || !get().settings.ai) return; collecting = true;
+  try {
+    const { data: waiting } = await db.from('mail').select('id').order('received_at').limit(10);
+    for (const { id } of waiting || []) {
+      const { data: m } = await db.from('mail').delete().eq('id', id).select().maybeSingle(); if (!m) continue;
+      const from = String(m.sender).replace(/<.*>/, '').replace(/"/g, '').trim(), files = (m.files || []) as { path: string; type: string }[];
+      if (`${m.body}`.trim() || m.subject) await readShared({ text: `Subject: ${m.subject}\n\n${m.body}`, src: 'Email', from });
+      for (const f of files) {
+        const { data: blob } = await db.storage.from('mail').download(f.path); await db.storage.from('mail').remove([f.path]); if (!blob) continue;
+        const pdf = /pdf/.test(f.type), uri = await saveBytes(pdf ? 'pdf' : 'jpg', new Uint8Array(await blob.arrayBuffer())); if (uri) await readShared({ [pdf ? 'pdf' : 'image']: uri, src: 'Email attachment', from });
+      }
+    }
+  } catch { /* next time */ } finally { collecting = false; }
+};
+
+let channel: ReturnType<SupabaseClient['channel']> | null = null, wait: ReturnType<typeof setTimeout> | undefined;
+const soon = () => { clearTimeout(wait); wait = setTimeout(() => void sync(), 600); };
+export const stop = () => { if (channel && db) void db.removeChannel(channel); channel = null; clearTimeout(wait); afterChange.delete(soon); };
+export const start = async () => {
+  const s = get(); if (!db || s.mode !== 'account') return;
+  stop(); afterChange.add(soon);
+  channel = db.channel('family').on('postgres_changes', { event: '*', schema: 'public', table: 'rows', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mail', filter: `family_id=eq.${s.familyId}` }, soon).subscribe();
+  await sync();
+  const token = await pushToken(), u = await userId();
+  if (token && u) await db.from('devices').upsert({ token, user_id: u, family_id: s.familyId, want_changes: s.settings.alerts.changes, want_new: s.settings.alerts.fresh });
+};
+/** Everything we hold, in a file the parent can keep. */
+export const exportAll = () => { const s = get(); return JSON.stringify({ app: BRAND.name, savedOn: getLive().today, family: s.t, waitingToCheck: s.inbox.map(({ image: _i, ...x }) => x), settings: s.settings }, null, 2); };
+export { put };

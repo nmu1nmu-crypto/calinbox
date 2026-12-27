@@ -1,0 +1,195 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSyncExternalStore } from 'react';
+import { TABLES, type Activity, type CalEvent, type ID, type InboxItem, type Occ, type Override, type Person, type Tables, type TableName, type Who } from '../core/types';
+import { clock, dayName, dayShort, diff, localToday, plus } from '../core/dates';
+import { closedDays, expand, onDay } from '../core/recur';
+import type { Busy } from '../core/clash';
+import type { Link } from '../core/sync';
+import { BRAND } from '../brand';
+
+export interface Settings {
+  ai: boolean | null;                       // null until the parent has chosen
+  calendarId: string; calendarName: string; // the one calendar plans are copied to and from
+  busyIds: string[];                        // work calendars: only busy times are read
+  mods: { shop: boolean; meals: boolean; chores: boolean };
+  alerts: { morning: boolean; pack: boolean; changes: boolean; fresh: boolean };
+}
+export interface State {
+  v: 1;
+  mode: 'none' | 'sample' | 'phone' | 'account';
+  onboarded: boolean;
+  me: ID; familyId: string; mailName: string;
+  t: { [K in TableName]: Record<ID, Tables[K]> };
+  /** Changes not yet sent, as "table:id" to the time of the change. */
+  dirty: Record<string, string>;
+  cursor: number;
+  inbox: InboxItem[];
+  settings: Settings;
+  links: Link[];
+  hints: Record<string, Who>;
+  seenChanges: string;
+  sitter: { url: string; expires: string } | null;
+}
+export interface Live { ready: boolean; toast: string; undo: (() => void) | null; reading: boolean; busy: Busy[]; today: string; syncing: '' | 'on' | 'offline' }
+
+const empty = (): State['t'] => Object.fromEntries(TABLES.map((k) => [k, {}])) as State['t'];
+export const fresh = (): State => ({
+  v: 1, mode: 'none', onboarded: false, me: '', familyId: '', mailName: '', t: empty(), dirty: {}, cursor: 0, inbox: [],
+  settings: { ai: null, calendarId: '', calendarName: '', busyIds: [], mods: { shop: true, meals: true, chores: true }, alerts: { morning: true, pack: true, changes: true, fresh: true } },
+  links: [], hints: {}, seenChanges: '', sitter: null,
+});
+
+const KEY = 'plan-v1';
+let state = fresh();
+let live: Live = { ready: false, toast: '', undo: null, reading: false, busy: [], today: localToday(), syncing: '' };
+const subs = new Set<() => void>();
+const tell = () => subs.forEach((f) => f());
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** Called after local changes, so sync and reminders can follow. */
+export const afterChange = new Set<() => void>();
+
+const save = () => { clearTimeout(timer); timer = setTimeout(() => { void flush(); }, 150); };
+export const flush = async () => { clearTimeout(timer); try { await AsyncStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full: the plan is still in memory */ } };
+
+export const get = () => state;
+export const getLive = () => live;
+export const set = (p: Partial<State> | ((s: State) => Partial<State>)) => { state = { ...state, ...(typeof p === 'function' ? p(state) : p) }; save(); tell(); };
+export const setLive = (p: Partial<Live>) => { live = { ...live, ...p }; tell(); };
+export const setSettings = (p: Partial<Settings>) => { set((s) => ({ settings: { ...s.settings, ...p } })); afterChange.forEach((f) => f()); };
+const sub = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+export const useStore = () => useSyncExternalStore(sub, get, get);
+export const useLive = () => useSyncExternalStore(sub, getLive, getLive);
+
+export const load = async () => {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    if (raw) { const s = JSON.parse(raw); if (s?.v === 1) { const f = fresh(); state = { ...f, ...s, t: { ...f.t, ...s.t }, settings: { ...f.settings, ...s.settings } }; } }
+  } catch { /* unreadable: start again rather than crash */ }
+  // Whatever was waiting for more than 7 days goes, original included.
+  const cut = new Date(Date.now() - 7 * 864e5).toISOString();
+  const old = state.inbox.filter((i) => i.at < cut);
+  if (old.length) { old.forEach((i) => i.image && dropFile(i.image)); state = { ...state, inbox: state.inbox.filter((i) => i.at >= cut) }; }
+  setLive({ ready: true });
+};
+/** Set by the platform layer, which knows how to delete a file. */
+let dropFile: (uri: string) => void = () => {};
+export const onDropFile = (f: (uri: string) => void) => { dropFile = f; };
+
+export const uid = (): ID => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : 'xxxxxxxxxxxxxxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 36).toString(36)));
+export const stamp = () => new Date().toISOString();
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export const say = (toast: string, undo: (() => void) | null = null) => { clearTimeout(toastTimer); setLive({ toast, undo }); toastTimer = setTimeout(() => setLive({ toast: '', undo: null }), undo ? 7000 : 4500); };
+export const hush = () => { clearTimeout(toastTimer); setLive({ toast: '', undo: null }); };
+
+// ------------------------------------------------------------------ rows
+type Bare<K extends TableName> = Omit<Tables[K], 'updatedAt'> & { updatedAt?: string };
+export const put = <K extends TableName>(table: K, rows: Bare<K>[]) => {
+  const at = stamp();
+  set((s) => {
+    const t = { ...s.t[table] } as Record<ID, any>, dirty = { ...s.dirty };
+    for (const r of rows) { t[r.id] = { ...r, updatedAt: at }; dirty[table + ':' + r.id] = at; }
+    return { t: { ...s.t, [table]: t }, dirty: s.mode === 'account' ? dirty : {} };
+  });
+  afterChange.forEach((f) => f());
+};
+export const patch = <K extends TableName>(table: K, id: ID, p: Partial<Tables[K]>) => { const r = state.t[table][id]; if (r) put(table, [{ ...r, ...p } as any]); };
+export const remove = <K extends TableName>(table: K, ids: ID[]) => put(table, ids.map((id) => state.t[table][id]).filter(Boolean).map((r) => ({ ...r, deleted: true }) as any));
+export const rows = <K extends TableName>(s: State, table: K): Tables[K][] => (Object.values(s.t[table]) as Tables[K][]).filter((r) => !r.deleted);
+
+export const people = (s: State) => rows(s, 'people').sort((a, b) => a.order - b.order);
+export const adults = (s: State) => people(s).filter((p) => p.kind === 'adult');
+export const kids = (s: State) => people(s).filter((p) => p.kind === 'child');
+export const occ = (s: State, from: string, to: string) => expand(rows(s, 'events'), from, to);
+export const label = (s: State, id: Who) => (id === 'all' ? 'Everyone' : id === 'car' ? 'Carpool' : s.t.people[id]?.label || s.t.people[id]?.name || '');
+export const first = (s: State, id: Who) => (id === 'all' ? 'Everyone' : id === 'car' ? 'Carpool' : s.t.people[id]?.name || '');
+export const mail = (s: State) => (s.mailName ? `${s.mailName}@${BRAND.mailDomain}` : '');
+export const starsOf = (s: State, p: Person) => rows(s, 'chore_done').filter((d) => d.personId === p.id).length - (p.starsSpent || 0);
+
+export const log = (t: string, d: string) => {
+  const s = state, at = stamp(); if (!s.me) return;
+  put('activity', [{ id: uid(), personId: s.me, t, d, at } as Activity]);
+};
+
+// ------------------------------------------------------------------ events
+/** Saves a change to one date, or to every date of a repeating event. */
+export const changeOcc = (o: Occ, p: Override, every = false) => {
+  const e = state.t.events[o.id]; if (!e) return;
+  if (e.repeat === 'none' || every) {
+    const { done, skip: _s, ...rest } = p;
+    const next: CalEvent = { ...e, ...rest, needs: done ? e.needs.map((n) => ({ ...n, on: done.includes(n.t) })) : e.needs };
+    if (rest.date && e.endDate) next.endDate = plus(rest.date, diff(e.date, e.endDate));
+    put('events', [next]);
+  } else put('events', [{ ...e, overrides: { ...e.overrides, [o.day]: { ...e.overrides?.[o.day], ...p } } }]);
+};
+export const setDriver = (o: Occ, leg: 'who' | 'back', who: Who) => {
+  const s = state, kid = first(s, o.kid);
+  // Whoever takes a child usually brings them back too, so an empty return follows along.
+  const p: Override = leg === 'who' && !o.back && who !== 'car' ? { who, back: who } : { [leg]: who };
+  const before = s.t.events[o.id];
+  changeOcc(o, p);
+  if (who) log(`${first(s, who)} is ${leg === 'who' ? 'taking' : 'collecting'} ${kid}`, `${o.title}, ${dayShort(o.date)}${o.start ? ' at ' + clock(leg === 'who' ? o.start : o.end || o.start) : ''}`);
+  say(who ? `${label(s, who)} is ${leg === 'who' ? 'taking' : 'collecting'} ${kid}${o.start ? ' at ' + clock(leg === 'who' ? o.start : o.end || o.start) : ''}` : 'Nobody yet', () => put('events', [before]));
+};
+export const tickNeed = (o: Occ, t: string) => changeOcc(o, { done: o.needs.filter((n) => (n.t === t ? !n.on : n.on)).map((n) => n.t) });
+export const deleteOcc = (o: Occ, every: boolean) => {
+  const before = state.t.events[o.id];
+  if (o.repeat === 'none' || every) remove('events', [o.id]); else changeOcc(o, { skip: true });
+  log(`${first(state, state.me)} removed ${o.title}`, every && o.repeat !== 'none' ? 'Every date' : dayShort(o.date));
+  say('Event removed', () => put('events', [before]));
+};
+
+// ------------------------------------------------------------------ inbox
+export const addItems = (items: InboxItem[]) => set((s) => ({ inbox: [...items, ...s.inbox] }));
+export const patchItem = (id: ID, p: Partial<InboxItem>) => set((s) => ({ inbox: s.inbox.map((i) => (i.id === id ? { ...i, ...p } : i)) }));
+export const ready = (i: InboxItem) => !!i.title.trim() && !!i.date && (i.allDay || (!!i.start && !!i.end && i.end > i.start));
+/** Files wait until undo is no longer offered. */
+const dropLater = (i: InboxItem) => { if (i.image) setTimeout(() => { if (!state.inbox.some((x) => x.image === i.image)) dropFile(i.image!); }, 9000); };
+
+export const approve = (id: ID) => {
+  const s = state, i = s.inbox.find((x) => x.id === id);
+  if (!i || !ready(i)) return false;
+  const closed = /\b(inset|half-term|holiday)\b/i.test(i.title);
+  if (i.cancelled) {
+    const hit = matchCancelled(s, i);
+    if (hit) {
+      const before = s.t.events[hit.id];
+      if (hit.repeat === 'none') remove('events', [hit.id]); else changeOcc(hit, { skip: true });
+      set((x) => ({ inbox: x.inbox.filter((y) => y.id !== id) })); dropLater(i);
+      log(`${hit.title} is cancelled`, dayShort(hit.date));
+      say(`${hit.title} removed`, () => { put('events', [before]); set((x) => ({ inbox: [i, ...x.inbox] })); });
+      return true;
+    }
+  }
+  const ev: Bare<'events'> = {
+    id: uid(), title: i.title.trim(), date: i.date, endDate: i.endDate && i.endDate > i.date ? i.endDate : undefined, start: i.allDay ? '' : i.start, end: i.allDay ? '' : i.end,
+    place: i.place.trim(), kid: i.kid, who: i.who, back: i.who === 'car' ? 'car' : i.who, icon: i.icon, needs: i.needs, repeat: i.repeat, closed: closed || undefined, src: i.src.split(',')[0],
+  };
+  const group = i.src.includes(',') ? i.src.split(',').slice(1).join(',').trim().toLowerCase() : '';
+  set((x) => ({ inbox: x.inbox.filter((y) => y.id !== id), hints: group && s.t.people[i.kid]?.kind === 'child' ? { ...x.hints, [group]: i.kid } : x.hints }));
+  put('events', [ev]); dropLater(i);
+  log(`${first(s, s.me)} added ${ev.title}`, dayShort(ev.date) + (ev.start ? ' at ' + clock(ev.start) : ''));
+  say(`Added for ${dayShort(ev.date)}`, () => { remove('events', [ev.id]); set((x) => ({ inbox: [i, ...x.inbox] })); });
+  return true;
+};
+export const discard = (id: ID) => {
+  const i = state.inbox.find((x) => x.id === id); if (!i) return;
+  set((s) => ({ inbox: s.inbox.filter((x) => x.id !== id) })); dropLater(i);
+  say('Discarded', () => set((s) => ({ inbox: [i, ...s.inbox] })));
+};
+/** The plan a "no training this Thursday" message is about. */
+export const matchCancelled = (s: State, i: InboxItem): Occ | undefined => {
+  if (!i.date) return undefined;
+  const w = (t: string) => t.toLowerCase().match(/[a-z]{4,}/g) || [], mine = w(i.title);
+  return occ(s, i.date, i.date).find((o) => (i.kid === 'all' || o.kid === i.kid || o.kid === 'all') && w(o.title).some((x) => mine.some((y) => x.slice(0, 5) === y.slice(0, 5))));
+};
+
+// ------------------------------------------------------------------ today
+export const packFor = (s: State, today: string, hour: number) => {
+  // From mid-afternoon tomorrow matters more than today.
+  const day = hour >= 15 ? plus(today, 1) : today;
+  const list = onDay(occ(s, today, plus(today, 1)), day).filter((e) => e.needs.length);
+  return { day, title: hour >= 15 ? 'Pack tonight' : 'Pack for today', items: list.flatMap((e) => e.needs.map((n) => ({ o: e, n }))) };
+};
+export const isSchoolDay = (s: State, d: string) => !['Saturday', 'Sunday'].includes(dayName(d)) && !closedDays(rows(s, 'events')).has(d);
