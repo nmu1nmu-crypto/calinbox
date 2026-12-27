@@ -2,11 +2,15 @@
 name: Android app
 on:
   workflow_dispatch:
+    inputs:
+      from: { description: 'Only open the app that an earlier run built (its run number in the web address)', default: '' }
 permissions:
   contents: read
+  actions: read
 concurrency: { group: android, cancel-in-progress: true }
 jobs:
   build:
+    if: inputs.from == ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -26,13 +30,14 @@ jobs:
           retention-days: 14
   look:
     needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.from != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env: { MAESTRO_CLI_NO_ANALYTICS: 1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: calinbox-android }
+        with: { name: calinbox-android, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - run: curl -fsSL https://get.maestro.mobile.dev | bash && mkdir shots
       - uses: reactivecircus/android-emulator-runner@v2
@@ -42,7 +47,7 @@ jobs:
           target: google_apis
           profile: pixel_7
           disable-animations: true
-          script: adb install *.apk && cd shots && (~/.maestro/bin/maestro test ../.maestro/look.yaml || (adb exec-out screencap -p > stopped.png; adb logcat -d -t 400 '*:E' > errors.txt; exit 1))
+          script: adb install *.apk && cd shots && (~/.maestro/bin/maestro test --test-output-dir . ../.maestro/look.yaml || (adb exec-out screencap -p > stopped.png; adb logcat -d -t 400 '*:E' > errors.txt; exit 1))
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: look-Android, path: shots, retention-days: 14 }
