@@ -1,0 +1,20 @@
+# Two browsers share one family through the real server, then delete it. Needs two throwaway accounts whose codes are already set.
+name: Two phones
+on:
+  workflow_dispatch:
+    inputs:
+      accounts: { description: 'first-email code second-email code', required: true }
+permissions:
+  contents: read
+jobs:
+  share:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Keep the codes out of the log
+        run: for x in $(jq -r .inputs.accounts "$GITHUB_EVENT_PATH"); do echo "::add-mask::$x"; done
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && npm run build:web
+      - run: node scripts/two-phones.mjs $(jq -r .inputs.accounts "$GITHUB_EVENT_PATH")
