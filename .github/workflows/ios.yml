@@ -34,10 +34,10 @@ jobs:
         run: |
           APP=$PWD/ios/build/Build/Products/Release-iphonesimulator/CalInbox.app; mkdir shots; bad=0
           curl -fsSL https://get.maestro.mobile.dev | bash
-          boot() { UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$1" '[.devices[][] | select(.name | startswith($m))] | last | .udid'); echo "$1 $UDID"; xcrun simctl bootstatus "$UDID" -b; }
-          for d in iPhone iPad; do
-            boot $d; mkdir shots/$d; xcrun simctl install "$UDID" "$APP"
-            ~/.maestro/bin/maestro --device "$UDID" test --test-output-dir shots/$d .maestro/look.yaml || { bad=1; xcrun simctl io "$UDID" screenshot shots/$d/stopped.png; }
+          boot() { UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$1" '[.devices[][] | select((.name | startswith($m)) and ($m == "iPhone Duo" or (.name | contains("Duo") | not)))] | last | .udid'); echo "$1 $UDID"; xcrun simctl bootstatus "$UDID" -b; }
+          for d in iPhone iPad Duo; do
+            boot "${d/Duo/iPhone Duo}"; mkdir shots/$d; xcrun simctl install "$UDID" "$APP"
+            ~/.maestro/bin/maestro --device "$UDID" test --test-output-dir shots/$d .maestro/look.yaml || bad=1
             xcrun simctl shutdown "$UDID"
           done
           boot 'Apple Watch'; mkdir shots/Watch; xcrun simctl install "$UDID" "$APP/Watch/CalInboxWatch.app"
@@ -50,6 +50,6 @@ jobs:
         if: always()
         run: |
           git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          for d in iPhone iPad Watch; do
+          for d in iPhone iPad Duo Watch; do
             rm -rf /tmp/$d && mkdir /tmp/$d && find shots/$d -name '*.png' -exec cp {} /tmp/$d \; && cd /tmp/$d && ls && git init -q && git add . && git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Pictures from run ${{ github.run_id }}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/pictures/$d; cd "$GITHUB_WORKSPACE"
           done

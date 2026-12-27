@@ -15,7 +15,7 @@ export default function Welcome() {
   const i = useSafeAreaInsets();
   const here = () => { set({ ...fresh(), mode: 'phone' }); router.push('/family'); };
   return (
-    <View style={{ flex: 1, backgroundColor: T.bg, paddingTop: i.top + 16, paddingBottom: Math.max(i.bottom, 16) + 8, paddingHorizontal: 20 }}>
+    <View style={{ flex: 1, backgroundColor: T.bg, paddingTop: i.top + 16, paddingBottom: Math.max(i.bottom, 16) + 8, paddingLeft: 20 + i.left, paddingRight: 20 + i.right }}>
       <View aria-hidden style={{ flex: 1, flexDirection: 'row', gap: 6, maxHeight: 330, minHeight: 180, overflow: 'hidden' }}>
         {ART.map(([p, top, hs]) => <View key={p.id} style={{ flex: 1, paddingTop: top, gap: 14 }}>{hs.map((h, k) => <View key={k} style={{ height: h, borderRadius: 14, backgroundColor: p.color, alignItems: 'center', paddingTop: 8 }}>{k ? null : <Face person={p} s={62} />}</View>)}</View>)}
       </View>

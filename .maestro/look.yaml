@@ -7,19 +7,27 @@ appId: app.calinbox
 - tapOn: "Look around with a sample family"
 - extendedWaitUntil: { visible: "One lift to sort.*", timeout: 20000 }
 - takeScreenshot: 2-today
-- openLink: calinbox:///inbox
-- runFlow: { when: { visible: "Open" }, commands: [{ tapOn: "Open" }] }
+- tapOn: "Inbox, 3 to check"
 - extendedWaitUntil: { visible: "3 new events.*", timeout: 20000 }
 - takeScreenshot: 3-inbox
-- openLink: calinbox:///calendar
+- tapOn: "Calendar"
 - waitForAnimationToEnd: { timeout: 5000 }
 - takeScreenshot: 4-calendar
-- openLink: calinbox:///household
+- tapOn: "Household"
 - waitForAnimationToEnd: { timeout: 5000 }
 - takeScreenshot: 5-household
-- openLink: calinbox:///settings
-- waitForAnimationToEnd: { timeout: 5000 }
+- tapOn: "Today"
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "This is a made-up family.*", timeout: 20000 }
 - takeScreenshot: 6-settings
 - stopApp
 - launchApp: { clearState: false }
 - extendedWaitUntil: { visible: "One lift to sort.*", timeout: 30000 }
+# Widgets and alerts open the app with links like this one
+- openLink: calinbox:///inbox
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: 7-link
+- runFlow: { when: { visible: "Open" }, commands: [{ tapOn: "Open" }] }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: 8-link-opened
+- extendedWaitUntil: { visible: "3 new events.*", timeout: 20000 }

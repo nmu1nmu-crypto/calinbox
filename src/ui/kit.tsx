@@ -7,7 +7,7 @@ import { clock } from '../core/dates';
 import { BRAND } from '../brand';
 import { useStore } from '../data/store';
 import { EASE, R, T, font, pale } from './theme';
-import { READ, useWide } from './wide';
+import { READ, useRail, useWide } from './wide';
 import { HAIR, ICONS, MARK, STAR, type IconKey } from './paths';
 
 let still = false;
@@ -133,9 +133,9 @@ export const Warn = ({ t, box }: { t: string; box?: boolean }) => (
 
 /** A scrolling page with room for the notch, the keyboard and, on tabs, the bar. */
 export const Page = ({ children, bg = T.bg, tabs, foot, gap = 14, pad = 16, head, max = READ }: { children: ReactNode; bg?: string; tabs?: boolean; foot?: ReactNode; gap?: number; pad?: number; head?: ReactNode; max?: number }) => {
-  const i = useSafeAreaInsets();
+  const i = useSafeAreaInsets(), wide = useWide(), rail = useRail();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: bg }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: bg, paddingLeft: tabs && wide && !rail ? 0 : i.left, paddingRight: tabs && rail ? 0 : i.right }}>
       {head}
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: max, alignSelf: 'center', paddingTop: head ? 0 : Math.max(i.top, 12) + 8, paddingHorizontal: pad, paddingBottom: foot || tabs ? 24 : i.bottom + 24, gap }}>{children}</ScrollView>
       {foot ? <View style={{ width: '100%', maxWidth: max, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 10, paddingBottom: Math.max(i.bottom, 14) + 4, gap: 8, borderTopWidth: bg === T.bg ? 1 : 0, borderTopColor: T.fog }}>{foot}</View> : null}
@@ -146,7 +146,7 @@ export const Back = ({ onPress, label = 'Back' }: { onPress: () => void; label?:
 
 /** A panel that slides up from the bottom. */
 export const Sheet = ({ title, open, onClose, children }: { title: string; open: boolean; onClose: () => void; children: ReactNode }) => {
-  const [on, setOn] = useState(open), y = useState(() => new Animated.Value(open ? 0 : 1))[0], i = useSafeAreaInsets(), wide = useWide(), size = useWindowDimensions(), tall = size.height > size.width;
+  const [on, setOn] = useState(open), y = useState(() => new Animated.Value(open ? 0 : 1))[0], i = useSafeAreaInsets(), wide = useWide(), rail = useRail(), size = useWindowDimensions(), tall = size.height > size.width;
   useEffect(() => {
     if (open) setOn(true);
     Animated.timing(y, { toValue: open ? 0 : 1, duration: ms(open ? 400 : 200), easing: EASE, useNativeDriver: native }).start(({ finished }) => { if (finished && !open) setOn(false); });
@@ -155,7 +155,7 @@ export const Sheet = ({ title, open, onClose, children }: { title: string; open:
   return (
     <View style={[StyleSheet.absoluteFill, { zIndex: 20 }]} accessibilityViewIsModal>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: T.scrim, opacity: y.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}><Pressable accessibilityLabel="Close" style={{ flex: 1 }} onPress={onClose} /></Animated.View>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={{ flex: 1, justifyContent: wide && !tall ? 'center' : 'flex-end', alignItems: wide && !tall ? 'flex-end' : 'center', padding: wide ? 14 : 0 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none" style={{ flex: 1, justifyContent: wide && !tall ? 'center' : 'flex-end', alignItems: wide && !tall ? 'flex-end' : 'center', padding: wide ? 14 : 0, paddingRight: (wide ? 14 : 0) + rail }}>
         <Animated.View role="dialog" aria-label={title} style={{ width: '100%', maxWidth: wide ? 430 : undefined, maxHeight: '88%', backgroundColor: T.bg, borderTopLeftRadius: R, borderTopRightRadius: R, borderBottomLeftRadius: wide ? R : 0, borderBottomRightRadius: wide ? R : 0, paddingTop: 16, transform: [{ translateY: y.interpolate({ inputRange: [0, 1], outputRange: [0, 1000] }) }] }}>
           <View style={[row, { paddingLeft: 20, paddingRight: 10 }]}><H2 size={24} style={{ flex: 1 }}>{title}</H2><IconBtn n="x" label="Close" onPress={onClose} /></View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: 12, paddingBottom: Math.max(i.bottom, 16) + 12, gap: 14 }}>{children}</ScrollView>
