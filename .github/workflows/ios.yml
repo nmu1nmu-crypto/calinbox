@@ -36,7 +36,7 @@ jobs:
     needs: build
     permissions: { contents: write, actions: read }
     if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.from != '') }}
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     strategy:
       fail-fast: false
