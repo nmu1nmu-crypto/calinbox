@@ -1,7 +1,7 @@
 # Checks that the iPhone and iPad app builds, and keeps a copy for the simulator. Started by hand because Mac minutes cost more.
 name: iPhone app
 on:
-  workflow_dispatch:
+  workflow_dispatch: { inputs: { devices: { description: Which devices to open the app on, default: Watch iPhone iPad Duo } } }
 permissions:
   contents: write
 concurrency: { group: ios, cancel-in-progress: true }
@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: xcode-27
     timeout-minutes: 100
-    env: { MAESTRO_CLI_NO_ANALYTICS: 1, MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000 }
+    env: { MAESTRO_CLI_NO_ANALYTICS: 1, MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000, DEVICES: '${{ inputs.devices || ''Watch iPhone iPad Duo'' }}' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,6 +36,7 @@ jobs:
           APP=$PWD/ios/build/Build/Products/Release-iphonesimulator/CalInbox.app; mkdir shots; bad=0
           curl -fsSL https://get.maestro.mobile.dev | bash
           boot() { UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$1" '[.devices[][] | select((.name | startswith($m)) and ($m == "iPhone Duo" or (.name | contains("Duo") | not)))] | last | .udid'); echo "$1 $UDID"; xcrun simctl bootstatus "$UDID" -b; }
+          if [[ "$DEVICES" == *Watch* ]]; then
           boot 'Apple Watch'; mkdir shots/Watch; xcrun simctl install "$UDID" "$APP/Watch/CalInboxWatch.app"; wait=45
           for p in 0 1 2; do
             PID=$(SIMCTL_CHILD_CALINBOX_PAGE=$p SIMCTL_CHILD_CALINBOX_PLAN="$(node scripts/watch-sample.mjs)" xcrun simctl launch --terminate-running-process "$UDID" app.calinbox.watch | awk '{print $NF}')
@@ -44,7 +45,8 @@ jobs:
           done
           for f in ~/Library/Logs/DiagnosticReports/CalInbox*; do [ -f "$f" ] && echo "$f" && head -c 9000 "$f"; done || true
           xcrun simctl shutdown "$UDID"
-          for d in iPhone iPad Duo; do
+          fi
+          for d in ${DEVICES/Watch/}; do
             boot "${d/Duo/iPhone Duo}"; mkdir shots/$d; xcrun simctl install "$UDID" "$APP"
             ~/.maestro/bin/maestro --device "$UDID" test --test-output-dir shots/$d .maestro/look.yaml || bad=1
             xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process == "CalInbox" OR eventMessage CONTAINS "calinbox:///"' 2>/dev/null | grep -iE 'calinbox:///|openurl|url' | tail -25 || true

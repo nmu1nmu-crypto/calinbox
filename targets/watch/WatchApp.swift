@@ -18,25 +18,23 @@ struct Pages: View {
   let now: Date
   @State private var page = Sample.page
 
+  /// One navigation bar for every page. A bar per page makes watchOS stop the app as soon as there is a plan to show.
+  /// Small white titles beside the clock, which leaves the room to the plan.
   var body: some View {
-    TabView(selection: $page) {
-      titled("Next up") { NextPage(now: now) }.tag(0)
-      titled("Today") { TodayPage(now: now) }.tag(1)
-      if !link.plan.pack.isEmpty {
-        titled(link.plan.packTitle) { PackPage() }.tag(2)
+    NavigationStack {
+      TabView(selection: $page) {
+        NextPage(now: now).tag(0)
+        TodayPage(now: now).tag(1)
+        if !link.plan.pack.isEmpty { PackPage().tag(2) }
       }
+      .tabViewStyle(.verticalPage)
+      .navigationTitle { Text(title).foregroundStyle(.white) }
+      .navigationBarTitleDisplayMode(.inline)
     }
-    .tabViewStyle(.verticalPage)
+    .onChange(of: link.plan.pack.isEmpty) { _, empty in if empty && page == 2 { page = 0 } }
   }
 
-  /// Small white titles beside the clock, which leaves the room to the plan.
-  private func titled<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-    NavigationStack {
-      content()
-        .navigationTitle { Text(title).foregroundStyle(.white) }
-        .navigationBarTitleDisplayMode(.inline)
-    }
-  }
+  private var title: String { page == 0 ? "Next up" : page == 1 ? "Today" : link.plan.packTitle }
 }
 
 struct NextPage: View {
