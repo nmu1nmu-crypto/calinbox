@@ -70,12 +70,12 @@ export const sync = async (): Promise<void> => {
   if (busy) { again = true; return; }
   busy = true;
   try {
-    const sent = Object.entries(get().dirty); let shared = false;
+    const sent = Object.entries(get().dirty); let shared = false, wrote = false;
     for (let i = 0; i < sent.length; i += 100) {
       const part = sent.slice(i, i + 100).map(([k, at]) => { const c = k.indexOf(':'); return { kind: k.slice(0, c) as TableName, id: k.slice(c + 1), at, k }; });
       const body = part.flatMap(({ kind, id, at }) => { const r = get().t[kind][id] as Row | undefined; if (!r) return []; const { updatedAt: _u, deleted, id: _i, ...data } = r as any; return [{ family_id: s0.familyId, kind, id, data: deleted ? {} : data, updated_at: at, deleted: !!deleted }]; });
       if (body.length) { const { error } = await db.from('rows').upsert(body, { onConflict: 'family_id,kind,id' }); if (error) throw error; }
-      shared ||= part.some((x) => x.kind === 'events' || x.kind === 'messages');
+      shared ||= part.some((x) => x.kind === 'events'); wrote ||= part.some((x) => x.kind === 'messages' && !get().t.messages[x.id]?.deleted);
       set((s) => { const d = { ...s.dirty }; for (const { k, at } of part) if (d[k] === at) delete d[k]; return { dirty: d }; });
     }
     for (;;) {
@@ -89,7 +89,7 @@ export const sync = async (): Promise<void> => {
       });
       if (data.length < 500) break;
     }
-    if (shared) void db.functions.invoke('notify', { body: { what: 'changed' } }).catch(() => {});
+    for (const what of [shared && 'changed', wrote && 'message']) if (what) void db.functions.invoke('notify', { body: { what } }).catch(() => {});
     setLive({ syncing: 'on' });
     void collectMail();
   } catch { setLive({ syncing: 'offline' }); } finally { busy = false; if (again) { again = false; void sync(); } }
@@ -132,7 +132,7 @@ export const start = async () => {
 export const registerPhone = async () => {
   const s = get(); if (!db || s.mode !== 'account') return;
   const token = await pushToken(), u = await userId();
-  if (token && u) { const { error } = await db.from('devices').upsert({ token, user_id: u, family_id: s.familyId, want_changes: s.settings.alerts.changes, want_new: s.settings.alerts.fresh }); if (error) console.warn('Alerts not registered', error.message); }
+  if (token && u) { const { error } = await db.from('devices').upsert({ token, user_id: u, family_id: s.familyId, want_changes: s.settings.alerts.changes, want_messages: s.settings.alerts.messages, want_new: s.settings.alerts.fresh }); if (error) console.warn('Alerts not registered', error.message); }
 };
 /** Everything we hold, in a file the parent can keep. */
 export const exportAll = () => { const s = get(); return JSON.stringify({ app: BRAND.name, savedOn: getLive().today, family: s.t, waitingToCheck: s.inbox.map(({ image: _i, ...x }) => x), settings: s.settings }, null, 2); };

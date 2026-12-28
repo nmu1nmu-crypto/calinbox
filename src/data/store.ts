@@ -13,7 +13,7 @@ export interface Settings {
   calendarId: string;                       // the one new plans are added to, or '' for none
   busyIds: string[];                        // work calendars: only busy times are read
   mods: { shop: boolean; meals: boolean; chores: boolean };
-  alerts: { morning: boolean; pack: boolean; changes: boolean; fresh: boolean };
+  alerts: { morning: boolean; pack: boolean; changes: boolean; messages: boolean; fresh: boolean };
 }
 export interface State {
   v: 1;
@@ -36,7 +36,7 @@ export interface Live { ready: boolean; toast: string; undo: (() => void) | null
 const empty = (): State['t'] => Object.fromEntries(TABLES.map((k) => [k, {}])) as State['t'];
 export const fresh = (): State => ({
   v: 1, mode: 'none', onboarded: false, me: '', familyId: '', mailName: '', t: empty(), dirty: {}, cursor: 0, inbox: [],
-  settings: { ai: null, calendars: [], calendarId: '', busyIds: [], mods: { shop: true, meals: true, chores: true }, alerts: { morning: true, pack: true, changes: true, fresh: true } },
+  settings: { ai: null, calendars: [], calendarId: '', busyIds: [], mods: { shop: true, meals: true, chores: true }, alerts: { morning: true, pack: true, changes: true, messages: true, fresh: true } },
   links: [], hints: {}, seenChanges: '', sitter: null,
 });
 
@@ -71,7 +71,7 @@ const oneCalendar = (s: any) => {
 export const load = async () => {
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    if (raw) { const s = JSON.parse(raw); if (s?.v === 1) { const f = fresh(); oneCalendar(s); state = { ...f, ...s, t: { ...f.t, ...s.t }, settings: { ...f.settings, ...s.settings } }; } }
+    if (raw) { const s = JSON.parse(raw); if (s?.v === 1) { const f = fresh(); oneCalendar(s); state = { ...f, ...s, t: { ...f.t, ...s.t }, settings: { ...f.settings, ...s.settings, alerts: { ...f.settings.alerts, ...s.settings?.alerts } } }; } }
   } catch { /* unreadable: start again rather than crash */ }
   // Whatever was waiting for more than 7 days goes, original included.
   const cut = new Date(Date.now() - 7 * 864e5).toISOString();

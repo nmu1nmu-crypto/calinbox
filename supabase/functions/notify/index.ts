@@ -1,4 +1,4 @@
-// Tells the rest of the family that the plan changed. The alert never says what changed, or for whom.
+// Tells the rest of the family that the plan changed or a message arrived. The alert never says what changed, what was written, or for whom.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { push } from '../_shared/push.ts';
 
@@ -13,13 +13,13 @@ Deno.serve(async (req) => {
   if (!user) return new Response('no', { status: 401, headers: cors });
   const { data: me } = await db.from('members').select('family_id').eq('user_id', user.id).maybeSingle();
   if (!me) return new Response('ok', { headers: cors });
+  const { what } = await req.json().catch(() => ({ what: '' })), message = what === 'message';
   // Several edits in a row send one alert, not one each.
-  const { data: first } = await db.rpc('claim_alert', { fam: me.family_id });
+  const { data: first } = message ? await db.rpc('claim_message', { who: user.id }) : await db.rpc('claim_alert', { fam: me.family_id });
   if (!first) return new Response('ok', { headers: cors });
-  const { data: phones } = await db.from('devices').select('token').eq('family_id', me.family_id).eq('want_changes', true).neq('user_id', user.id);
-  if (phones?.length) {
-    const gone = await push(phones.map((p) => p.token), { title: 'The family plan changed', body: 'Open to see what’s new.', url: '/today' }, keys);
-    if (gone.length) await db.from('devices').delete().in('token', gone);
-  }
+  // Everyone who has joined the family, on every phone they use, apart from whoever made the change.
+  const { data: phones } = await db.from('devices').select('token').eq('family_id', me.family_id).eq(message ? 'want_messages' : 'want_changes', true).neq('user_id', user.id);
+  const gone = await push((phones || []).map((p) => p.token), message ? { title: 'New message from your family', body: 'Open to read it.', url: '/today' } : { title: 'The family plan changed', body: 'Open to see what’s new.', url: '/today' }, keys);
+  if (gone.length) await db.from('devices').delete().in('token', gone);
   return new Response('ok', { headers: cors });
 });

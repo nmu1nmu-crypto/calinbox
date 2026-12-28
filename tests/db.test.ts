@@ -22,6 +22,7 @@ beforeAll(async () => {
     grant usage on schema public, auth to anon, authenticated; alter default privileges in schema public grant all on tables to anon, authenticated; alter default privileges in schema public grant execute on functions to anon, authenticated;
     insert into auth.users values ('${A}'), ('${B}'), ('${C}');`);
   await db.exec(readFileSync('supabase/migrations/20261227150000_init.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261228090000_message_alerts.sql', 'utf8'));
   famA = (await as(A, 'select * from create_family()'))[0].id; famB = (await as(B, 'select * from create_family()'))[0].id;
   await put(A, famA, 'people', 'mark', { name: 'Mark', kind: 'adult', label: 'Dad', color: '#86B8FF', userId: A, photo: 'x/mark.jpg' });
   await put(A, famA, 'people', 'sarah', { name: 'Sarah', kind: 'adult', label: 'Mum', color: '#FF9C86' });
@@ -90,4 +91,14 @@ describe('clean-up and leaving', () => {
     expect((await db.query('select 1 from families where id = $1', [famA])).rows).toHaveLength(0); expect((await db.query('select 1 from auth.users where id = $1', [A])).rows).toHaveLength(0);
     expect((await db.query('select 1 from rows where family_id = $1', [famB])).rows.length).toBeGreaterThan(0);
   });
+});
+
+describe('message alerts', () => {
+  const claim = async (who: string) => (await db.query<{ claim_message: boolean }>('select public.claim_message($1)', [who])).rows[0].claim_message;
+  it('sends one for a burst from one person, and never holds back someone else', async () => {
+    const [a, other] = (await db.query<{ user_id: string }>('select user_id from public.members limit 2')).rows.map((r) => r.user_id);
+    expect([await claim(a), await claim(a)]).toEqual([true, false]);
+    if (other) expect(await claim(other)).toBe(true);
+  });
+  it('can only be claimed by the server', async () => { await expect(as(A, `select public.claim_message('${A}')`)).rejects.toThrow(/permission denied/); });
 });
