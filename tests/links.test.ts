@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { followLinks } from '../src/platform/links';
 
-const phone = vi.hoisted(() => ({ link: null as string | null, on: {} as Record<string, (x?: unknown) => void> }));
-const listen = (k: string) => (_: string, f: () => void) => { phone.on[k] = f; return { remove: () => { delete phone.on[k]; } }; };
+const { phone, listen } = vi.hoisted(() => {
+  const phone = { link: null as string | null, on: {} as Record<string, (x?: unknown) => void> };
+  return { phone, listen: (k: string) => (_: string, f: () => void) => { phone.on[k] = f; return { remove: () => { delete phone.on[k]; } }; } };
+});
 vi.mock('expo-linking', () => ({ addEventListener: listen('router'), getLinkingURL: () => phone.link, clearInitialURL: () => { phone.link = null; } }));
 vi.mock('expo', () => ({ requireOptionalNativeModule: () => ({ addListener: listen('native') }) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: { addEventListener: listen('state') } }));
-import { followLinks } from '../src/platform/links';
 
 describe('links from widgets', () => {
   const went: string[] = []; let stop = () => {};
