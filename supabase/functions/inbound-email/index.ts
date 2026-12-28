@@ -1,10 +1,12 @@
 // Receives emails that parents forward to their family's address (from Postmark's inbound webhook).
 // It stores the email for the family's own phone to collect and read. Nothing here reads or analyses it.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { push } from '../_shared/push.ts';
 import { fileKind, familyName, plain, same } from './lib.ts';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const user = Deno.env.get('INBOUND_USER') || '', pass = Deno.env.get('INBOUND_PASS') || '', domain = Deno.env.get('INBOUND_DOMAIN') || 'in.calinbox.squareup365.com';
+const keys = { key: Deno.env.get('APNS_KEY') || '', id: Deno.env.get('APNS_KEY_ID') || '', team: Deno.env.get('APNS_TEAM_ID') || '' };
 const MAX = 10 * 1024 * 1024;
 
 Deno.serve(async (req) => {
@@ -35,6 +37,7 @@ Deno.serve(async (req) => {
   if (save.error) { if (files.length) await db.storage.from('mail').remove(files.map((f) => f.path)); return new Response('later', { status: 500 }); }
 
   const { data: phones } = await db.from('devices').select('token').eq('family_id', family.id).eq('want_new', true);
-  if (phones?.length) await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(phones.map((p) => ({ to: p.token, title: 'New email to check', body: 'Open your inbox to see what it says.', data: { url: '/inbox' } }))) }).catch(() => {});
+  const gone = await push((phones || []).map((p) => p.token), { title: 'New email to check', body: 'Open your inbox to see what it says.', url: '/inbox' }, keys);
+  if (gone.length) await db.from('devices').delete().in('token', gone);
   return new Response('ok');
 });

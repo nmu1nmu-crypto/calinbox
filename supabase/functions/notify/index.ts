@@ -1,7 +1,9 @@
 // Tells the rest of the family that the plan changed. The alert never says what changed, or for whom.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { push } from '../_shared/push.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!, db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+const keys = { key: Deno.env.get('APNS_KEY') || '', id: Deno.env.get('APNS_KEY_ID') || '', team: Deno.env.get('APNS_TEAM_ID') || '' };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info' };
 
 Deno.serve(async (req) => {
@@ -16,9 +18,7 @@ Deno.serve(async (req) => {
   if (!first) return new Response('ok', { headers: cors });
   const { data: phones } = await db.from('devices').select('token').eq('family_id', me.family_id).eq('want_changes', true).neq('user_id', user.id);
   if (phones?.length) {
-    const r = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(phones.map((p) => ({ to: p.token, title: 'The family plan changed', body: 'Open to see what’s new.', data: { url: '/today' } }))) }).catch(() => null);
-    const out = await r?.json().catch(() => null);
-    const gone = (out?.data || []).flatMap((x: any, k: number) => (x?.details?.error === 'DeviceNotRegistered' ? [phones[k].token] : []));
+    const gone = await push(phones.map((p) => p.token), { title: 'The family plan changed', body: 'Open to see what’s new.', url: '/today' }, keys);
     if (gone.length) await db.from('devices').delete().in('token', gone);
   }
   return new Response('ok', { headers: cors });

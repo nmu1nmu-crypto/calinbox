@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 import { plus } from '../core/dates';
 import { onDay } from '../core/recur';
 import { get, getLive, occ } from '../data/store';
@@ -25,8 +26,11 @@ export const planAlerts = async () => {
     }
   } catch { /* alerts are a nicety; the plan still works */ }
 };
-/** The address the server uses to say "something changed". */
-export const pushToken = async (): Promise<string> => { try { return (await Notifications.getPermissionsAsync()).granted ? (await Notifications.getExpoPushTokenAsync()).data : ''; } catch { return ''; } };
+/** The address the server uses to say "something changed": Apple's code for this phone. Android needs a Google key first, so it has none yet. */
+export const pushToken = async (): Promise<string> => {
+  if (Platform.OS !== 'ios') return '';
+  try { return (await Notifications.getPermissionsAsync()).granted ? 'ios:' + (await Notifications.getDevicePushTokenAsync()).data : ''; } catch (e) { console.warn('This phone could not register for alerts', e); return ''; }
+};
 export const onOpenAlert = (go: (url: string) => void) => {
   const read = (r: Notifications.NotificationResponse | null) => { const u = r?.notification.request.content.data?.url; if (typeof u === 'string' && /^\/(today|inbox|calendar)$/.test(u)) go(u); };
   read(Notifications.getLastNotificationResponse()); const x = Notifications.addNotificationResponseReceivedListener(read); return () => x.remove();

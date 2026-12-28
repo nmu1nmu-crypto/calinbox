@@ -56,7 +56,12 @@ export const deleteEverything = async (): Promise<string> => {
   if (get().mode === 'account' && db) { const { error } = await db.rpc('delete_my_account'); if (error) return friendly(error.message); await db.auth.signOut({ scope: 'local' }).catch(() => {}); }
   stop(); wipe(); set(fresh()); await flush(); return '';
 };
-export const signOut = async () => { await sync(); await db?.auth.signOut({ scope: 'local' }); stop(); wipe(); set(fresh()); await flush(); };
+export const signOut = async () => {
+  await sync();
+  // This phone stops getting the family's alerts, and the next person to sign in on it can have their own.
+  const token = await pushToken(); if (token && db) await db.from('devices').delete().eq('token', token);
+  await db?.auth.signOut({ scope: 'local' }); stop(); wipe(); set(fresh()); await flush();
+};
 
 // ------------------------------------------------------------------ swapping changes
 let busy = false, again = false;
@@ -121,8 +126,13 @@ export const start = async () => {
     // Changes made while the live connection was still opening, or dropped for a moment, aren't announced, so look again once it is ready.
     .on('system', {}, soon).subscribe((status) => { if (status === 'SUBSCRIBED') soon(); });
   await sync();
+  await registerPhone();
+};
+/** Tells the server how to reach this phone, and which alerts it wants. */
+export const registerPhone = async () => {
+  const s = get(); if (!db || s.mode !== 'account') return;
   const token = await pushToken(), u = await userId();
-  if (token && u) await db.from('devices').upsert({ token, user_id: u, family_id: s.familyId, want_changes: s.settings.alerts.changes, want_new: s.settings.alerts.fresh });
+  if (token && u) { const { error } = await db.from('devices').upsert({ token, user_id: u, family_id: s.familyId, want_changes: s.settings.alerts.changes, want_new: s.settings.alerts.fresh }); if (error) console.warn('Alerts not registered', error.message); }
 };
 /** Everything we hold, in a file the parent can keep. */
 export const exportAll = () => { const s = get(); return JSON.stringify({ app: BRAND.name, savedOn: getLive().today, family: s.t, waitingToCheck: s.inbox.map(({ image: _i, ...x }) => x), settings: s.settings }, null, 2); };
