@@ -27,7 +27,8 @@ jobs:
       - name: Check the watch app is inside
         run: ls -d ios/build/Build/Products/Release-iphonesimulator/CalInbox.app/Watch/*.app/PlugIns/*.appex
       - run: ditto -c -k --keepParent ios/build/Build/Products/Release-iphonesimulator/CalInbox.app CalInbox-simulator.zip
-      - uses: actions/upload-artifact@v4
+      - continue-on-error: true # a slow store must not stop the checks below
+        uses: actions/upload-artifact@v4
         with: { name: calinbox-iphone-simulator, path: CalInbox-simulator.zip, retention-days: 14 }
       # On the same machine as the build, because free Macs can take a long time to come up.
       - name: Open the app on an iPhone, an iPad and a watch
