@@ -32,7 +32,14 @@ export const fieldsOf = (o: Fields): Fields => ({ title: o.title, date: o.date, 
 const eq = (a: Fields, b: Fields) => KEYS.every((k) => (a[k] || '') === (b[k] || ''));
 const near = (a: Fields, b: Fields) => a.date === b.date && a.start === b.start && a.title.trim().toLowerCase() === b.title.trim().toLowerCase();
 
-export const plan = (occ: Occ[], native: Native[], links: Link[], from: string, to: string): SyncPlan => {
+/** What the phone knows about the events its tags name. */
+export interface Known {
+  /** True when the event is, or was, in this plan. */
+  has: (key: string) => boolean;
+  /** Bring in tagged events the plan has never heard of. Only right when nobody else shares the plan. */
+  adopt?: boolean;
+}
+export const plan = (occ: Occ[], native: Native[], links: Link[], from: string, to: string, known: Known = { has: () => true }): SyncPlan => {
   const out: SyncPlan = { createNative: [], updateNative: [], deleteNative: [], createApp: [], updateApp: [], deleteApp: [], links: [], conflicts: [], halted: false };
   const app = new Map(occ.map((o) => [o.key, o])), nat = new Map(native.map((n) => [n.id, n]));
   const byTag = new Map(native.filter((n) => n.tag).map((n) => [n.tag!, n]));
@@ -80,8 +87,12 @@ export const plan = (occ: Occ[], native: Native[], links: Link[], from: string, 
   }
   for (const n of native) {
     if (usedN.has(n.id)) continue;
+    // A second copy of something still in the plan is left alone.
+    if (n.tag && app.has(n.tag)) continue;
     // Ours, but no longer in the plan: the other parent deleted it.
-    if (n.tag) { out.deleteNative.push({ key: n.tag, nativeId: n.id }); continue; }
+    if (n.tag && known.has(n.tag)) { out.deleteNative.push({ key: n.tag, nativeId: n.id }); continue; }
+    // Never heard of: most likely the other parent's phone added it and the news hasn't reached this one. Deleting it would delete it for both.
+    if (n.tag && !known.adopt) continue;
     out.createApp.push({ nativeId: n.id, f: fieldsOf(n) });
   }
   return out;
@@ -95,7 +106,7 @@ export interface ManyPlan extends SyncPlan {
  * The same for several calendars at once. `read` holds what each calendar contained; one that couldn't be read is left out,
  * and everything linked to it stays exactly as it is. New things from the plan go to one calendar, chosen by the caller.
  */
-export const planMany = (occ: Occ[], read: Map<string, Native[]>, links: Link[], from: string, to: string): ManyPlan => {
+export const planMany = (occ: Occ[], read: Map<string, Native[]>, links: Link[], from: string, to: string, known?: Known): ManyPlan => {
   const inside = (l: Link) => diff(from, l.base.date) >= 0 && diff(l.base.date, to) >= 0, ok = new Map(read);
   for (const [cal, list] of read) {
     const ids = new Set(list.map((n) => n.id)), tags = new Set(list.map((n) => n.tag)), mine = links.filter((l) => l.cal === cal && inside(l));
@@ -109,20 +120,27 @@ export const planMany = (occ: Occ[], read: Map<string, Native[]>, links: Link[],
   const kept = new Set(links.filter((l) => here.has(l.nativeId)).map((l) => l.key));
   const live = links.filter((l) => l.cal && ok.has(l.cal) && !still.has(l.key) && !(inside(l) && !here.has(l.nativeId) && kept.has(l.key)));
   const theirs = new Set(links.filter((l) => still.has(l.key)).map((l) => l.nativeId));
-  const usable = native.filter((n) => !theirs.has(n.id));
-  const p = plan(occ.filter((o) => !still.has(o.key)), usable, live, from, to);
+  const usable = native.filter((n) => !theirs.has(n.id) && !still.has(n.tag || ''));
+  const p = plan(occ.filter((o) => !still.has(o.key)), usable, live, from, to, known);
   const all = links.filter((l) => still.has(l.key));
   if (p.halted) return { ...p, links, calOf };
 
+  // So does a copy this app made itself, in this calendar or on the other parent's phone.
+  const taken = new Set(p.links.map((l) => l.nativeId)), pairs = new Set(p.links.map((l) => l.key + ' ' + calOf.get(l.nativeId))), inPlan = new Set(occ.map((o) => o.key)), copies: Link[] = [];
+  for (const n of usable) {
+    const cal = calOf.get(n.id) || ''; if (!n.tag || taken.has(n.id) || !inPlan.has(n.tag) || pairs.has(n.tag + ' ' + cal)) continue;
+    pairs.add(n.tag + ' ' + cal); copies.push({ key: n.tag, nativeId: n.id, base: fieldsOf(n), cal });
+  }
+
   // The second copy of an invitation joins the event that is already in the plan.
-  const known = new Map<string, { key: string; cals: Set<string> }>(), id = (f: Fields) => [f.date, f.start, f.end, f.title.trim().toLowerCase()].join('|');
-  for (const l of [...p.links, ...all]) { const k = id(l.base), cal = l.cal || calOf.get(l.nativeId) || ''; const e = known.get(k); if (e) e.cals.add(cal); else known.set(k, { key: l.key, cals: new Set([cal]) }); }
+  const seen = new Map<string, { key: string; cals: Set<string> }>(), id = (f: Fields) => [f.date, f.start, f.end, f.title.trim().toLowerCase()].join('|');
+  for (const l of [...p.links, ...all]) { const k = id(l.base), cal = l.cal || calOf.get(l.nativeId) || ''; const e = seen.get(k); if (e) e.cals.add(cal); else seen.set(k, { key: l.key, cals: new Set([cal]) }); }
   const createApp: SyncPlan['createApp'] = [], twins: Link[] = [], fresh = new Map<string, Set<string>>();
   for (const c of p.createApp) {
-    const k = id(c.f), cal = calOf.get(c.nativeId) || '', e = known.get(k), f = fresh.get(k);
+    const k = id(c.f), cal = calOf.get(c.nativeId) || '', e = seen.get(k), f = fresh.get(k);
     if (e && !e.cals.has(cal)) { e.cals.add(cal); twins.push({ key: e.key, nativeId: c.nativeId, base: c.f, cal }); }
     else if (!e && f && !f.has(cal)) f.add(cal); // joins next time, once the first copy is in the plan
     else { createApp.push(c); if (!e) fresh.set(k, new Set([cal])); }
   }
-  return { ...p, createApp, calOf, links: [...p.links.map((l) => ({ ...l, cal: calOf.get(l.nativeId) || l.cal })), ...twins, ...all] };
+  return { ...p, createApp, calOf, links: [...p.links.map((l) => ({ ...l, cal: calOf.get(l.nativeId) || l.cal })), ...twins, ...copies, ...all] };
 };

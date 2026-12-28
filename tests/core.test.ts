@@ -104,4 +104,22 @@ describe('several calendars', () => {
     expect(p.deleteApp).toEqual([]); expect(p.createNative).toEqual([]); expect(p.createApp).toHaveLength(1); expect(p.links).toEqual(ls);
   });
   it('sends a new plan to the caller’s calendar only once', () => expect(planMany(occ(ev('new')), new Map([['home', []], ['work', []]]), [], A, B).createNative).toHaveLength(1));
+
+  it('leaves copies an earlier version made where they are, and shows the event once', () => {
+    const key = 'meet@2027-01-13', read = new Map([['gmail', [n('1', 'meet')]], ['inbox', [n('2', 'meet', '2027-01-13', { tag: key })]]]);
+    const p = planMany(occ(ev('meet')), read, [ln('1', key, 'meet', 'gmail')], A, B); expect(quiet(p)).toEqual([]); expect(p.links).toHaveLength(2);
+    expect(quiet(planMany(occ(ev('meet')), read, p.links, A, B))).toEqual([]);
+    // Tidying one copy away by hand keeps the event.
+    expect(quiet(planMany(occ(ev('meet')), new Map([['gmail', [n('1', 'meet')]], ['inbox', []]]), p.links, A, B))).toEqual([]);
+  });
+  it('never deletes what the other parent has just added', () => {
+    const read = new Map([['shared', [n('1', 'match', '2027-01-13', { tag: 'new@2027-01-13' })]]]);
+    expect(quiet(planMany([], read, [], A, B, { has: () => false }))).toEqual([]);
+    expect(planMany([], read, [], A, B, { has: () => false, adopt: true }).createApp).toHaveLength(1);
+    expect(planMany([], read, [], A, B, { has: () => true }).deleteNative).toHaveLength(1);
+  });
+  it('leaves a copy alone when its event lives in a calendar that cannot be read', () => {
+    const key = 'meet@2027-01-13', l = ln('1', key, 'meet', 'gmail');
+    expect(quiet(planMany(occ(ev('meet')), new Map([['inbox', [n('2', 'meet', '2027-01-13', { tag: key })]]]), [l], A, B))).toEqual([]);
+  });
 });

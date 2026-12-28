@@ -57,7 +57,7 @@ export const syncCalendar = async () => {
     setLive({ found });
     // Something may have been chosen, removed or edited while the phone was reading.
     const now = get(); if (now.settings.calendars !== chosen || now.mode === 'sample') { again = true; return; }
-    const before = now.links, p = planMany(occ(now, from, to), read, before, from, to);
+    const before = now.links, p = planMany(occ(now, from, to), read, before, from, to, { has: (key) => !!now.t.events[key.slice(0, key.lastIndexOf('@'))], adopt: now.mode === 'phone' });
     if (p.halted) return;
     const links: Link[] = [...p.links], name = (cal?: string) => chosen.find((c) => c.id === cal)?.name || 'Calendar', same = (a: { key: string; nativeId: string }, b: { key: string; nativeId: string }) => a.key === b.key && a.nativeId === b.nativeId;
     const target = (nid: string) => { const e: any = raw.get(nid); if (!open.get(p.calOf.get(nid) || '')?.allowsModifications) throw new Error('read only'); return e?.recurrenceRule ? e.getOccurrenceSync({ instanceStartDate: new Date(e.startDate), futureEvents: false }) : e; };

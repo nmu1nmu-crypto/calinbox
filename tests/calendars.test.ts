@@ -37,4 +37,11 @@ describe('phone calendars', () => {
     await on(cal('Gmail')); const old: any = JSON.parse(JSON.stringify(get())); old.settings.calendarName = 'Gmail'; delete old.settings.calendars; old.links.forEach((l: any) => delete l.cal);
     phone.saved = JSON.stringify(old); await load(); expect(get().settings.calendars).toEqual([{ id: 'Gmail', name: 'Gmail' }]); await syncCalendar(); expect(titles()).toEqual(['Padel', 'Physio']); expect(occ(get(), T, '2027-02-01')).toHaveLength(2); phone.saved = null;
   });
+
+  it('updates safely from a first version that had copied events between calendars', async () => {
+    await on(cal('Gmail')); const old: any = JSON.parse(JSON.stringify(get())); old.settings.calendarName = 'Gmail'; delete old.settings.calendars; old.links.forEach((l: any) => delete l.cal);
+    phone.cals.get('Family')!.events.push({ ...ev('Padel', '2027-01-13'), notes: `[calinbox:${old.links[0].key}]` });
+    phone.saved = JSON.stringify(old); await load(); await on(cal('Family')); await syncCalendar();
+    expect(titles()).toEqual(['Padel', 'Physio', 'Skiing']); expect(phone.cals.get('Family')!.events).toHaveLength(2); expect(phone.cals.get('Gmail')!.events).toHaveLength(2); phone.saved = null;
+  });
 });
