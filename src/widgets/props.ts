@@ -17,7 +17,7 @@ export const todayProps = (s: State, d: string): TodayProps => {
 export const nextProps = (s: State, d: string, time: string): NextProps => {
   for (const day of [d, plus(d, 1)]) {
     const e = onDay(occ(s, day, day), day).find((x) => x.start && (day !== d || x.start > time));
-    if (e) { const kid = s.t.people[e.kid]; return { when: `${day === d ? 'Next' : 'Tomorrow'}, ${clock(e.start)}`, title: e.title, note: kid?.kind === 'child' ? (e.who ? `${kid.name}, ${label(s, e.who)}` : `${kid.name} needs a driver`) : kid?.name || 'Everyone', c: kid?.color || T.everyone }; }
+    if (e) { const kid = s.t.people[e.kid]; return { when: `${day === d ? 'Next' : 'Tomorrow'}, ${clock(e.start)}`, title: e.title, note: kid && kid.kind !== 'adult' ? (e.who ? `${kid.name}, ${label(s, e.who)}` : kid.kind === 'pet' ? `${kid.name}, nobody taking yet` : `${kid.name} needs a driver`) : kid?.name || 'Everyone', c: kid?.color || T.everyone }; }
   }
   return { when: 'Next', title: 'Nothing planned', note: '', c: T.everyone };
 };

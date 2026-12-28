@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View, useWindowDimensions, type PressableProps, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { CalEvent, Occ, Person, Who } from '../core/types';
+import type { CalEvent, Occ, Person, Pet, Who } from '../core/types';
 import { clock } from '../core/dates';
 import { BRAND } from '../brand';
 import { useStore } from '../data/store';
@@ -31,6 +31,22 @@ export const Wordmark = ({ s = 26 }: { s?: number }) => (
 );
 
 type Who_ = { person?: Person; id?: Who; s?: number };
+const PetFace = ({ pet, fur }: { pet?: Pet; fur: string }) => {
+  const eyes = (y: number, x: number) => [20 - x, 20 + x].map((k) => <Circle key={k} cx={k} cy={y} r={1.8} fill={T.ink} stroke="#fff" strokeWidth={0.6} />);
+  if (pet === 'dog') return <>
+    <Path d="M20 8c8 0 11 6 11 13s-4 13-11 13S9 28 9 21 12 8 20 8z" fill={fur} />
+    {['M13 9C7 8 4 13 4 19c0 5 2 8 4.500 8 3 0 3-4 3.500-8 .3-4 2-7 1-10z', 'M27 9c6-1 9 4 9 10 0 5-2 8-4.500 8-3 0-3-4-3.500-8-.3-4-2-7-1-10z'].map((d) => <G key={d}><Path d={d} fill={fur} /><Path d={d} fill="#2B1B2E" fillOpacity={0.42} /></G>)}
+    <Path d="M20 22c5 0 7 2.500 7 5.500S24 33 20 33s-7-2.500-7-5.500 2-5.500 7-5.500z" fill="#fff" fillOpacity={0.85} />{eyes(19, 4.8)}
+    <Path d="M17 23.500h6c0 2-1.500 3.200-3 3.200s-3-1.200-3-3.200z" fill={T.ink} /><Path d="M20 26.500v1.700M16.500 28q1.700 2 3.500.2 1.800 1.800 3.500-.2" fill="none" stroke={T.ink} strokeWidth={1.3} strokeLinecap="round" />
+  </>;
+  if (pet === 'cat') return <>
+    <Path d="M8 20L7.500 6.500 17 11h6l9.500-4.500L32 20c1 8-4 13-12 13S7 28 8 20z" fill={fur} /><Path d="M10 14l-.3-4.500 4 2zM30 14l.3-4.500-4 2z" fill="#F2A7A7" />
+    <Path d="M20 11.500v4M16.500 12.300l.7 2.700M23.500 12.300l-.7 2.700" stroke="#2B1B2E" strokeOpacity={0.45} strokeWidth={1.5} strokeLinecap="round" />{eyes(20.5, 5.2)}
+    <Path d="M20 22.800c4 0 5.500 1.700 5.500 4S23 31 20 31s-5.500-1.900-5.500-4.200 1.500-4 5.500-4z" fill="#fff" fillOpacity={0.85} /><Path d="M18.300 23.800h3.400L20 25.800z" fill={T.ink} />
+    <Path d="M20 25.800v1M17.500 27.500q1.300 1.200 2.500-.4 1.200 1.600 2.500.4M12.500 25l-6-1M12.500 27.300l-5.500 1M27.500 25l6-1M27.500 27.300l5.500 1" fill="none" stroke={T.ink} strokeWidth={1.1} strokeLinecap="round" />
+  </>;
+  return <Path d="M20 19c-5 0-9 5-9 8.800 0 3.400 2.900 4.600 5.400 3.800 2.400-.8 4.800-.8 7.200 0 2.500.8 5.400-.4 5.400-3.800C29 24 25 19 20 19zM15.500 7a3 4 0 1 0 .01 0M24.500 7a3 4 0 1 0 .01 0M8.500 14.500a2.700 3.500 0 1 0 .01 0M31.500 14.500a2.700 3.500 0 1 0 .01 0" fill={T.ink} />;
+};
 /** A photo if there is one, otherwise a drawing. The name always appears as text nearby, so this is hidden from screen readers. */
 export const Face = ({ person, id, s = 44 }: Who_) => {
   const st = useStore(), p = person || (id ? st.t.people[id] : undefined);
@@ -38,6 +54,7 @@ export const Face = ({ person, id, s = 44 }: Who_) => {
   const box: ViewStyle = { width: s, height: s, borderRadius: s / 2, backgroundColor: color, overflow: 'hidden', borderWidth: ring, borderColor: p?.photo ? color : '#fff', flexShrink: 0 };
   if (p?.photo) return <View style={box} aria-hidden><Image source={{ uri: p.photo }} style={{ width: '100%', height: '100%', borderRadius: s / 2 }} /></View>;
   if (!p) return <View style={[box, center]} aria-hidden><Icon n={id === 'car' ? 'car' : id === 'all' ? 'people' : 'plus'} s={s * 0.55} /></View>;
+  if (p.kind === 'pet') return <View style={box} aria-hidden><Svg width="100%" height="100%" viewBox="0 0 40 40"><PetFace pet={p.pet} fur={p.skin} /></Svg></View>;
   return (
     <View style={box} aria-hidden><Svg width="100%" height="100%" viewBox="0 0 40 40">
       <Path d="M8 40c1-6 6-8 12-8s11 2 12 8z" fill="#fff" /><Circle cx={20} cy={22} r={12} fill={p.skin} /><Path d={HAIR[p.hair]} fill="#2B1B2E" fillRule="evenodd" />
@@ -114,6 +131,7 @@ export const whoLine = (s: ReturnType<typeof useStore>, e: CalEvent) => {
   if (!e.start && !e.who) return kid ? kid.name + ', all day' : 'All day';
   if (!kid) return e.who ? n(e.who) : 'Everyone';
   if (kid.kind === 'adult') return kid.name;
+  if (kid.kind === 'pet') return `${kid.name}, ${e.who ? n(e.who) + (e.who === 'car' ? '' : ' taking') : 'nobody taking yet'}`;
   return `${kid.name}, ${e.who ? n(e.who) + (e.who === 'car' ? '' : ' driving') : 'no driver yet'}`;
 };
 export const EventRow = ({ e, onPress }: { e: Occ; onPress: () => void }) => {

@@ -107,6 +107,7 @@ export const rows = <K extends TableName>(s: State, table: K): Tables[K][] => (O
 
 export const people = (s: State) => rows(s, 'people').sort((a, b) => a.order - b.order);
 export const adults = (s: State) => people(s).filter((p) => p.kind === 'adult');
+export const pets = (s: State) => people(s).filter((p) => p.kind === 'pet');
 export const kids = (s: State) => people(s).filter((p) => p.kind === 'child');
 export const occ = (s: State, from: string, to: string) => expand(rows(s, 'events'), from, to);
 export const label = (s: State, id: Who) => (id === 'all' ? 'Everyone' : id === 'car' ? 'Carpool' : s.t.people[id]?.label || s.t.people[id]?.name || '');
@@ -174,7 +175,7 @@ export const approve = (id: ID) => {
     place: i.place.trim(), kid: i.kid, who: i.who, back: i.who === 'car' ? 'car' : i.who, icon: i.icon, needs: i.needs, repeat: i.repeat, closed: closed || undefined, src: i.src.split(',')[0],
   };
   const group = i.src.includes(',') ? i.src.split(',').slice(1).join(',').trim().toLowerCase() : '';
-  set((x) => ({ inbox: x.inbox.filter((y) => y.id !== id), hints: group && s.t.people[i.kid]?.kind === 'child' ? { ...x.hints, [group]: i.kid } : x.hints }));
+  set((x) => ({ inbox: x.inbox.filter((y) => y.id !== id), hints: group && [...kids(s), ...pets(s)].some((p) => p.id === i.kid) ? { ...x.hints, [group]: i.kid } : x.hints }));
   put('events', [ev]); dropLater(i);
   log(`${first(s, s.me)} added ${ev.title}`, dayShort(ev.date) + (ev.start ? ' at ' + clock(ev.start) : ''));
   say(`Added for ${dayShort(ev.date)}`, () => { remove('events', [ev.id]); set((x) => ({ inbox: [i, ...x.inbox] })); });

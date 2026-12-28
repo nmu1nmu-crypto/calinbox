@@ -18,7 +18,7 @@ export function EventView({ id, day, onClose: leave, panel }: { id: string; day:
   const at = e?.overrides?.[day]?.date || day, o: Occ | undefined = e && !e.deleted ? expand([e, ...rows(s, 'events').filter((x) => x.closed && x.id !== id)], at, at).find((x) => x.id === id && x.day === day) || expand([e], e.date, e.date).find((x) => x.id === id) : undefined;
   if (!o) return <Page><H1>This event was removed</H1><Btn t="Back" onPress={leave} /></Page>;
   const kid = s.t.people[o.kid], c = kid ? pale(kid.color) : T.everyone, many = o.repeat !== 'none', chat = rows(s, 'messages').filter((m) => m.eventId === id && m.day === o.day).sort((a, b) => a.at.localeCompare(b.at));
-  const lifts = kid?.kind === 'child' || !!o.who;
+  const lifts = (!!kid && kid.kind !== 'adult') || !!o.who;
   const send = () => { const t = msg.trim(); if (!t) return; put('messages', [{ id: uid(), eventId: id, day: o.day, personId: s.me, t, at: stamp() }]); setMsg(''); };
   const save = (every: boolean) => {
     if (!edit) return; const before = s.t.events[id], p = { ...edit }; if (every) delete p.date;

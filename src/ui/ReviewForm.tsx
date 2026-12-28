@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { InboxItem, Repeat, Who } from '../core/types';
 import { warnFor } from '../core/clash';
 import { applyNote, iconFor } from '../core/parse';
-import { adults, approve, discard, kids, matchCancelled, occ, patchItem, people, ready, useLive, useStore } from '../data/store';
+import { adults, approve, discard, kids, matchCancelled, occ, patchItem, people, pets, ready, useLive, useStore } from '../data/store';
 import { R, T, pale } from './theme';
 import { Btn, Card, Field, H1, IconBtn, Input, LinkBtn, Page, PickWho, Small, Toggle, Txt, Warn, row } from './kit';
 import { DateField } from './DateField';
@@ -37,7 +37,7 @@ export function ReviewForm({ id, onClose: leave, panel }: { id: string; onClose:
         <Card><Toggle label="All day" on={i.allDay} last onPress={() => up({ allDay: !i.allDay })} /></Card>
         {i.allDay ? <Field label="Last day (if it’s more than one)"><DateField label="Last day" mode="date" value={i.endDate || i.date} onChange={(endDate) => up({ endDate: endDate > i.date ? endDate : undefined })} /></Field>
           : <View style={{ flexDirection: 'row', gap: 10 }}><Field label="Starts" style={{ flex: 1 }}><DateField label="Starts" mode="time" value={i.start} missing={!i.start} onChange={(start) => up({ start })} /></Field><Field label="Ends" style={{ flex: 1 }}><DateField label="Ends" mode="time" value={i.end} missing={!i.end || i.end <= i.start} onChange={(end) => up({ end })} /></Field></View>}
-        <Field label="Who’s it for?"><PickWho h={76} ids={[...kids(s).map((p) => p.id), ...adults(s).map((p) => p.id), 'all']} value={i.kid} onChange={(k) => up({ kid: k, notes: i.notes.filter((x) => x !== 'Who is this for?') })} /></Field>
+        <Field label="Who’s it for?"><PickWho h={76} ids={[...kids(s).map((p) => p.id), ...pets(s).map((p) => p.id), ...adults(s).map((p) => p.id), 'all']} value={i.kid} onChange={(k) => up({ kid: k, notes: i.notes.filter((x) => x !== 'Who is this for?') })} /></Field>
         {kid?.kind !== 'adult' ? <Field label="Who’s taking this?"><PickWho ids={drivers} value={i.who} onChange={(w) => up({ who: w === i.who ? '' : w })} /></Field> : null}
         <Field label="Place"><Input value={i.place} onChangeText={(place) => up({ place })} /></Field>
         <Field label="Repeats"><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{REPEATS.map((r) => <Small key={r.k} t={r.t} tone={i.repeat === r.k ? 'ink' : 'fog'} onPress={() => up({ repeat: r.k })} />)}</View></Field>

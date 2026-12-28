@@ -3,9 +3,11 @@ export type ID = string;
 export type Who = ID | 'all' | 'car' | '';
 
 export type Hair = 'short' | 'long' | 'spiky' | 'buns' | 'bob' | 'curly';
+/** Another pet, such as a rabbit, is drawn as a paw print. */
+export type Pet = 'dog' | 'cat' | 'other';
 export type IconName =
   | 'ball' | 'swim' | 'cake' | 'music' | 'bus' | 'school' | 'run' | 'eat' | 'tooth'
-  | 'dance' | 'work' | 'bed' | 'bag' | 'cat' | 'book' | 'star';
+  | 'dance' | 'work' | 'bed' | 'bag' | 'cat' | 'paw' | 'book' | 'star';
 
 /** Every row that is shared with the family carries these, so any table can be synced the same way. */
 export interface Row { id: ID; updatedAt: string; deleted?: boolean }
@@ -13,11 +15,14 @@ export interface Row { id: ID; updatedAt: string; deleted?: boolean }
 export interface Person extends Row {
   /** First name or nickname only. Surnames and dates of birth are never asked for. */
   name: string;
-  /** What the family calls them: Mum, Dad, Grandma. Empty for children. */
+  /** What the family calls them: Mum, Dad, Grandma. Empty for children and pets. */
   label: string;
-  kind: 'adult' | 'child';
+  /** Someone has to take a child or a pet to their plans. Only children have chores, and only adults can be invited. */
+  kind: 'adult' | 'child' | 'pet';
+  pet?: Pet;
   color: string;
   hair: Hair;
+  /** Skin tone, or the colour of a pet's fur. */
   skin: string;
   /** Local file on this phone, or a private storage path once shared. */
   photo?: string;

@@ -37,5 +37,5 @@ export const warnFor = (i: Plan, occ: Occ[], busy: Busy[], people: Person[], ext
   return '';
 };
 
-/** Children's events that nobody is taking them to yet. */
-export const liftsToSort = (occ: Occ[], people: Person[]) => occ.filter((e) => e.start && !e.who && people.some((p) => p.id === e.kid && p.kind === 'child'));
+/** Children's and pets' events that nobody is taking them to yet. */
+export const liftsToSort = (occ: Occ[], people: Person[]) => occ.filter((e) => e.start && !e.who && people.some((p) => p.id === e.kid && p.kind !== 'adult'));

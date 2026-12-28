@@ -5,9 +5,10 @@ export const T = {
   bg: '#FFFFFF', ink: '#14211D', sub: '#51605B', line: '#DCE3E0', fog: '#F1F4F3', tint: '#E9EFEC', page: '#EDF1EF',
   warn: '#8A2E0B', warnBg: '#FFE7DA', red: '#B3202A', off: '#7B8984', tabOff: '#5D6B66', scrim: 'rgba(20,33,29,.5)', everyone: '#DDE5E1', none: '#E3E8E6',
 };
-export const PEOPLE_COLORS = { blue: '#86B8FF', coral: '#FF9C86', yellow: '#FFCF4A', green: '#74D9AC', violet: '#BBA6FF', orange: '#FFA94D' };
+export const PEOPLE_COLORS = { blue: '#86B8FF', coral: '#FF9C86', yellow: '#FFCF4A', green: '#74D9AC', violet: '#BBA6FF', orange: '#FFA94D', pink: '#FFA6D6', sky: '#7ADCE8' };
 export const SWATCHES = Object.entries(PEOPLE_COLORS).map(([k, c]) => ({ name: k.charAt(0).toUpperCase() + k.slice(1), c }));
 export const SKIN = ['#F2C9A5', '#D99A6C', '#A9683F', '#6E4128'];
+export const FUR = ['#C98B52', '#EBC691', '#7A4A2E', '#4A4446', '#F6EFE6', '#B4B2B5'];
 export const R = 14;
 export const EASE = Easing.bezier(0.22, 1, 0.36, 1);
 

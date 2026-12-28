@@ -31,6 +31,12 @@ export interface Lane { key: string; col: number; span: number; top: number; h: 
 export interface Ask { key: string; col: number; top: number; h: number; person: Person; occ: Occ; leg: 'who' | 'back' }
 
 const MIN = 44;
+/** Who gets a column. A pet only has one on days it has a plan, and in a big family whoever is busy comes first. */
+export const columns = (list: Occ[], people: Person[], max = Infinity) => {
+  const busy = (p: Person) => list.some((e) => [e.kid, e.who, e.back].includes(p.id)), show = people.filter((p) => p.kind !== 'pet' || busy(p));
+  return show.length <= max ? show : [...show].sort((a, b) => Number(busy(b)) - Number(busy(a))).slice(0, max).sort((a, b) => a.order - b.order);
+};
+
 /** The family day in columns: whose plan it is and who is driving, side by side on one time scale. */
 export const lanes = (list: Occ[], people: Person[]) => {
   const ax = dayAxis(list), col = new Map(people.map((p, k) => [p.id, k])), n = people.length;
@@ -44,7 +50,7 @@ export const lanes = (list: Occ[], people: Person[]) => {
     if (!col.has(e.kid)) { put(e.key, 0, n, a, b, e.title, clock(e.start) + (e.who ? ', ' + name(e.who) : ''), 'all', e); continue; }
     put(e.key, col.get(e.kid)!, 1, a, b, e.title, clock(e.start), e.kid, e);
     const kid = people.find((p) => p.id === e.kid)!;
-    if (kid.kind !== 'child') continue;
+    if (kid.kind === 'adult') continue;
     if (e.who && col.has(e.who)) put(e.key + 'w', col.get(e.who)!, 1, a, b, 'Takes ' + kid.name, clock(e.start), e.who, e);
     if (e.back && e.back !== e.who && col.has(e.back)) put(e.key + 'b', col.get(e.back)!, 1, b, Math.min(b + MIN, 1439), 'Gets ' + kid.name, clock(e.end || e.start), e.back, e);
     if (!e.who) for (const p of people) if (p.kind === 'adult') asks.push({ key: e.key + p.id, col: col.get(p.id)!, top: ax.y(a), h: Math.max(MIN, ax.y(b) - ax.y(a)), person: p, occ: e, leg: 'who' });

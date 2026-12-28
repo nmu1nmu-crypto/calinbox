@@ -7,7 +7,7 @@ import { DOW, MON, diff, dow, hhmm, mins, plus, valid, ymd } from './dates';
 
 export interface Ctx {
   today: string;
-  people: Pick<Person, 'id' | 'name' | 'label' | 'kind'>[];
+  people: Pick<Person, 'id' | 'name' | 'label' | 'kind' | 'pet'>[];
   me?: Who;
   /** Which child a sender usually writes about, learnt from what was approved before. */
   hints?: Record<string, Who>;
@@ -133,7 +133,7 @@ export const findDates = (text: string, today: string): DateHit[] => {
   // Reply-by dates are reminders, not the event. "Moved from" dates are the old plan.
   for (const h of hits) {
     const lead = text.slice(Math.max(0, h.i - 60), h.i).split(/[.!?\n]/).pop() || '';
-    h.replyBy = /\b(rsvp|reply|respond|let (?:me|us) know|return(?:ed)?(?: (?:the )?(?:form|slip)s?)?|book(?:ed|ings?)?(?! (?:day|week|fair|club))|sign up|pay(?:ment)?|deadline|due|order(?:s|ed)?|consent|hand(?:ed)? in|closes?|register)\b[^.!?\n]*\b(by|before|until|on|is|no later than)\b[^.!?\n]{0,14}$/i.test(lead)
+    h.replyBy = /\b(rsvp|reply|respond|let (?:me|us) know|return(?:ed)?(?: (?:the )?(?:form|slip)s?)?|book(?:ings?)?(?! (?:day|week|fair|club))|booked(?! (?:in|for|on|at)\b)|sign up|pay(?:ment)?|deadline|due(?! (?:his|her|its|their|an?|for)\b)|order(?:s|ed)?|consent|hand(?:ed)? in|closes?|register)\b[^.!?\n]*\b(by|before|until|on|is|no later than)\b[^.!?\n]{0,14}$/i.test(lead)
       || /\b(by|before|no later than)\s+(?:the end of\s+)?$/i.test(lead) && /\b(rsvp|repl|respond|know|return|book|sign|pay|order|form|slip|confirm)/i.test(lead);
     h.old = /\b(moved from|instead of|not|was(?: on)?|originally(?: on)?|rather than|changed from|postponed from|cancelled from|rescheduled from)\s+(?:on\s+)?$/i.test(lead);
   }
@@ -226,6 +226,13 @@ const KINDS: [RegExp, string, IconName, boolean?][] = [
   [/\bworld book day\b/i, 'World Book Day', 'book', true],
   [/\b(?:non|own|no)[- ](?:school )?(?:uniform|clothes)(?: day)?\b|\bmufti(?: day)?\b|\bown clothes day\b/i, 'Non-uniform day', 'school', true],
   [/\b(?:school |class |individual )?photo(?:graph)?s?(?: day)?\b(?= day|.{0,20}\b(?:uniform|photographer))/i, 'School photos', 'school', true],
+  [/\b(?:vet|vets|veterinary)\b/i, 'Vet visit', 'paw'],
+  [/\b(?:(?:dog|puppy|pet|cat) groom(?:er|ers|ing)|groomers?)\b/i, 'Groomer', 'paw'],
+  [/\b(?:boarding )?kennels?\b/i, 'Kennels', 'paw'],
+  [/\bcattery\b/i, 'Cattery', 'paw'],
+  [/\b(?:puppy|dog) (?:training|class(?:es)?|school)\b/i, 'Dog training', 'paw'],
+  [/\bdog[- ]?walk(?:er|ing)?\b/i, 'Dog walk', 'paw'],
+  [/\b(?:flea|worming|tick)\b(?: (?:and|&) (?:flea|worm(?:ing)?|tick))?(?: (?:treatment|tablets?|drops))?/i, 'Flea and worm treatment', 'paw', true],
   [/\bsports day\b/i, 'Sports day', 'run'],
   [/\bparents?'?s?'? (?:evening|consultations?|meetings?)\b/i, 'Parents’ evening', 'school'],
   [/\bparty\b|\bpartay\b|\bbirthday\b/i, 'Party', 'cake'],
@@ -382,12 +389,21 @@ export const findNeeds = (text: string): string[] => {
 };
 
 // ---------------------------------------------------------------- who it's for
-export const findKid = (text: string, ctx: Ctx): { kid: Who; sure: boolean } => {
+const PETS = /\b(?:vets?|veterinary|groom(?:er|ers|ing)|kennels?|cattery|flea|worming|pupp(?:y|ies)|kittens?|dogs?|cats?|pets?)\b/i;
+export const findKid = (text: string, ctx: Ctx): { kid: Who; sure: boolean; pet?: boolean } => {
   const kids = ctx.people.filter((p) => p.kind === 'child');
   const named = ctx.people.filter((p) => p.name && new RegExp(`\\b${p.name.replace(/[^\w ]/g, '')}\\b`, 'i').test(text) && !new RegExp(`\\b${p.name}(?:'s)? (?:\\d+\\w+ )?(?:birthday|party)`, 'i').test(text));
-  const c = named.filter((p) => p.kind === 'child');
+  const c = named.filter((p) => p.kind !== 'adult');
   if (c.length === 1) return { kid: c[0].id, sure: true };
   if (c.length > 1) return { kid: 'all', sure: true };
+  // "The vet visits Year 2" is about school, not the family's own dog.
+  const pets = ctx.people.filter((p) => p.kind === 'pet');
+  if (pets.length && PETS.test(text) && !/\b(?:school|pupils?|assembly|year \d|reception|trip)\b/i.test(text)) {
+    const dog = /\b(?:dogs?|pupp(?:y|ies)|kennels?)\b/i.test(text), cat = /\b(?:cats?|kittens?|cattery)\b/i.test(text);
+    const fit = dog === cat ? pets : pets.filter((p) => p.pet === (dog ? 'dog' : 'cat'));
+    if (fit.length === 1) return { kid: fit[0].id, sure: true };
+    if (fit.length) return { kid: 'all', sure: false, pet: true };
+  }
   const hint = ctx.src && ctx.hints?.[ctx.src.toLowerCase()];
   if (hint) return { kid: hint, sure: true };
   if (kids.length === 1) return { kid: kids[0].id, sure: true };
@@ -427,7 +443,7 @@ const one = (text: string, ctx: Ctx, ref: string, subject: string, whole: string
   if (main?.note) d.notes.push(main.note);
   if (main?.replyBy && live.length === 0) { d.title = d.title ? 'Reply about ' + d.title.charAt(0).toLowerCase() + d.title.slice(1) : 'Reply needed'; d.allDay = !d.start; }
   else for (const r of reply) { const label = /\bpay/i.test(text.slice(Math.max(0, r.i - 60), r.i)) ? 'Pay' : /\b(?:form|slip|consent)/i.test(text.slice(Math.max(0, r.i - 60), r.i)) ? 'Return the form' : 'Reply'; d.needs.push({ t: `${label} by ${DOW[dow(r.date)].slice(0, 3)} ${Number(r.date.slice(8))} ${MON[Number(r.date.slice(5, 7)) - 1].slice(0, 3)}`, on: false }); }
-  if (!kid.sure && ctx.people.filter((p) => p.kind === 'child').length > 1) d.notes.push('Who is this for?');
+  if (!kid.sure && (kid.pet || ctx.people.filter((p) => p.kind === 'child').length > 1)) d.notes.push('Who is this for?');
   if (date && date < ctx.today && !(d.endDate && d.endDate >= ctx.today) && rep === 'none') d.notes.push('This date has already passed.');
   return d;
 };
