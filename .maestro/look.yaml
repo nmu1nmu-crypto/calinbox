@@ -26,6 +26,8 @@ appId: app.calinbox
 # Widgets and alerts open the app with links like this one
 - openLink: calinbox:///inbox
 - waitForAnimationToEnd: { timeout: 5000 }
+# iOS can take a while to ask whether to open the app, and doesn't always ask
+- extendedWaitUntil: { visible: "Open|3 new events.*", timeout: 20000 }
 - takeScreenshot: 7-link
 - runFlow: { when: { visible: "Open" }, commands: [{ tapOn: "Open" }] }
 - waitForAnimationToEnd: { timeout: 5000 }
