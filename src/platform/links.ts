@@ -1,5 +1,7 @@
 /** Widgets open the app with links such as calinbox:///inbox. The router usually follows them, but on
- *  iPhone it can miss one that arrives as the app comes forward. The phone keeps the last link, so check it too. */
+ *  iPhone and iPad it can miss one that arrives as the app comes forward. The phone keeps the last link, so check that too:
+ *  when it says a link has arrived, and for a few seconds after the app opens. Following a link clears it, so none is followed twice. */
+import { requireOptionalNativeModule } from 'expo';
 import { addEventListener, clearInitialURL, getLinkingURL } from 'expo-linking';
 import { AppState, Platform } from 'react-native';
 
@@ -10,8 +12,11 @@ export const followLinks = (go: (path: string) => void) => {
   // The router has already opened the link that started the app
   take();
   const follow = () => { const to = take(); if (to) go(`/${to}`); };
-  let soon: ReturnType<typeof setTimeout> | undefined;
+  let later: ReturnType<typeof setTimeout>[] = [];
+  const stop = () => { later.forEach(clearTimeout); later = []; };
+  const native = requireOptionalNativeModule('ExpoLinking') as { addListener?: (e: string, f: () => void) => { remove: () => void } } | null;
+  const came = native?.addListener?.('onURLReceived', follow);
   const url = addEventListener('url', follow);
-  const state = AppState.addEventListener('change', (s) => { if (s === 'active') { follow(); clearTimeout(soon); soon = setTimeout(follow, 700); } });
-  return () => { url.remove(); state.remove(); clearTimeout(soon); };
+  const state = AppState.addEventListener('change', (s) => { if (s === 'active') { follow(); stop(); later = [700, 2000, 5000].map((ms) => setTimeout(follow, ms)); } });
+  return () => { url.remove(); came?.remove(); state.remove(); stop(); };
 };
