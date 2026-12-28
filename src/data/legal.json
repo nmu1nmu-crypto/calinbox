@@ -1,5 +1,5 @@
 {
-  "updated": "27 December 2026",
+  "updated": "28 December 2026",
   "privacy": [
     ["Who we are", "{name} is made by an independent developer, who is the data controller for the data described here. Email {contact} about anything on this page."],
     ["Reading happens on your phone", "Messages, pictures and PDFs you share are read by your phone’s own software. They aren’t sent to an AI company, and they aren’t used to train anything."],
@@ -7,7 +7,7 @@
     ["Without an account", "Everything you add stays on your phone. We don’t receive it."],
     ["With an account", "We store your email address and your family’s plan, so your family can share it: the names, colours and photos you give people, events, places, notes, chat messages, shopping, meals and chores. Only people you’ve invited can open it."],
     ["Children", "We ask for a first name or nickname only. No surnames, no birthdays and no accounts for children. A grown-up adds and manages everything about a child."],
-    ["Calendars", "If you connect your phone’s calendar, the events you approve are added to it. If you check for clashes with a work calendar, we read only the times you’re busy. That stays on your phone and isn’t shown to your family."],
+    ["Calendars", "If you switch on calendars from your phone, their events join your plan, and events you approve are copied to the calendar you choose. If you have an account, those events are stored with your plan and your family can see them. Switching a calendar off takes its events out of the plan again. If you only check for clashes with a work calendar, we read only the times you’re busy. That stays on your phone and isn’t shown to your family."],
     ["Forwarded emails", "If you use your family’s forwarding address, an email sent to it waits on our server until one of your phones collects it. It’s then deleted from the server. Anything not collected within 7 days is deleted too."],
     ["Sitter links", "A sitter link shows event titles, times and initials, plus what to bring and places if you choose to include them. Anyone who has the link can open it until it runs out, which is within 7 days."],
     ["Alerts", "If you allow alerts about changes, we store a code for your phone so we can reach it. The alert says only that the plan changed, not what changed or who it’s for."],

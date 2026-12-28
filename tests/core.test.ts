@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { expand, onDay } from '../src/core/recur';
 import { dayAxis, lanes } from '../src/core/layout';
 import { liftsToSort, warnFor } from '../src/core/clash';
-import { plan, type Link, type Native } from '../src/core/sync';
+import { plan, planMany, type Link, type Native } from '../src/core/sync';
 import type { CalEvent, Occ, Person } from '../src/core/types';
 
 const E = (id: string, date: string, start: string, end: string, more: Partial<CalEvent> = {}): CalEvent => ({ id, updatedAt: '', title: id, date, start, end, place: '', kid: 'leo', who: 'mark', back: 'mark', icon: 'star', needs: [], repeat: 'none', ...more });
@@ -67,4 +67,41 @@ describe('calendar sync', () => {
     const app2 = o.map((x) => ({ ...x, ...p.updateApp[0].f })), nat2 = [{ id: 'n1', ...p.updateNative[0].f }];
     const q = plan(app2, nat2, p.links, A, B); expect([q.createNative, q.updateNative, q.updateApp, q.createApp, q.deleteApp].flat()).toEqual([]);
   });
+});
+
+describe('several calendars', () => {
+  const [A, B] = ['2027-01-01', '2027-03-01'], occ = (...e: CalEvent[]): Occ[] => expand(e, A, B);
+  const n = (id: string, title: string, date = '2027-01-13', o: Partial<Native> = {}): Native => ({ id, title, date, endDate: undefined, start: '16:30', end: '17:30', place: '', ...o });
+  const ln = (id: string, key: string, title: string, cal: string, date = '2027-01-13'): Link => { const { id: nativeId, ...base } = n(id, title, date); return { key, nativeId, base, cal }; };
+  const quiet = (p: ReturnType<typeof planMany>) => [p.createNative, p.updateNative, p.deleteNative, p.createApp, p.updateApp, p.deleteApp].flat();
+  const ev = (id: string, date = '2027-01-13') => E(id, date, '16:30', '17:30');
+
+  it('brings in events from each one and remembers where they live', () => {
+    const p = planMany([], new Map([['home', [n('1', 'Dentist')]], ['work', [n('2', 'Review')]]]), [], A, B);
+    expect(p.createApp.map((c) => p.calOf.get(c.nativeId))).toEqual(['home', 'work']); expect(p.createNative).toEqual([]);
+  });
+  it('never copies one calendar into another', () => {
+    const read = new Map([['home', [n('1', 'a')]], ['work', [n('2', 'b', '2027-01-14')]]]);
+    expect(quiet(planMany(occ(ev('a'), ev('b', '2027-01-14')), read, [ln('1', 'a@2027-01-13', 'a', 'home'), ln('2', 'b@2027-01-14', 'b', 'work', '2027-01-14')], A, B))).toEqual([]);
+  });
+  it('shows an invitation in two calendars once, from the first look and later', () => {
+    const read = new Map([['home', [n('1', 'party')]], ['work', [n('2', 'party')]]]), p = planMany([], read, [], A, B);
+    expect(p.createApp).toHaveLength(1);
+    const q = planMany(occ(ev('party')), read, [ln('1', 'party@2027-01-13', 'party', 'home')], A, B);
+    expect(quiet(q)).toEqual([]); expect(q.links.map((l) => l.cal)).toEqual(['home', 'work']);
+    expect(quiet(planMany(occ(ev('party')), read, q.links, A, B))).toEqual([]);
+    // Losing one copy leaves the event; losing both removes it.
+    const one = planMany(occ(ev('party')), new Map([['home', []], ['work', [n('2', 'party')]]]), q.links, A, B); expect(one.deleteApp).toEqual([]); expect(one.links).toHaveLength(1);
+    expect(planMany(occ(ev('party')), new Map([['home', []], ['work', []]]), one.links, A, B).deleteApp).toHaveLength(1);
+  });
+  it('keeps two events that really are alike in one calendar', () => expect(planMany([], new Map([['home', [n('1', 'run'), n('2', 'run')]]]), [], A, B).createApp).toHaveLength(2));
+  it('leaves everything alone when a calendar cannot be read', () => {
+    const l = ln('1', 'a@2027-01-13', 'a', 'home'), p = planMany(occ(ev('a')), new Map([['work', []]]), [l], A, B); expect(quiet(p)).toEqual([]); expect(p.links).toEqual([l]);
+  });
+  it('leaves everything alone when one account disappears, and still reads the other', () => {
+    const days = [1, 2, 3, 4].map((k) => '2027-01-1' + k), es = days.map((d, k) => ev('e' + k, d)), ls = days.map((d, k) => ln('n' + k, `e${k}@${d}`, 'e' + k, 'home', d));
+    const p = planMany(occ(...es), new Map([['home', []], ['work', [n('w', 'Review')]]]), ls, A, B);
+    expect(p.deleteApp).toEqual([]); expect(p.createNative).toEqual([]); expect(p.createApp).toHaveLength(1); expect(p.links).toEqual(ls);
+  });
+  it('sends a new plan to the caller’s calendar only once', () => expect(planMany(occ(ev('new')), new Map([['home', []], ['work', []]]), [], A, B).createNative).toHaveLength(1));
 });

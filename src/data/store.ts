@@ -9,7 +9,8 @@ import { BRAND } from '../brand';
 
 export interface Settings {
   ai: boolean | null;                       // null until the parent has chosen
-  calendarId: string; calendarName: string; // the one calendar plans are copied to and from
+  calendars: { id: string; name: string }[]; // phone calendars whose events are part of the plan
+  calendarId: string;                       // the one new plans are added to, or '' for none
   busyIds: string[];                        // work calendars: only busy times are read
   mods: { shop: boolean; meals: boolean; chores: boolean };
   alerts: { morning: boolean; pack: boolean; changes: boolean; fresh: boolean };
@@ -30,18 +31,18 @@ export interface State {
   seenChanges: string;
   sitter: { url: string; expires: string } | null;
 }
-export interface Live { ready: boolean; toast: string; undo: (() => void) | null; reading: boolean; busy: Busy[]; today: string; syncing: '' | 'on' | 'offline'; panel: { id: ID; day: string } | null }
+export interface Live { ready: boolean; toast: string; undo: (() => void) | null; reading: boolean; busy: Busy[]; today: string; syncing: '' | 'on' | 'offline'; /** Events found in each phone calendar, or -1 when it can't be read. */ found: Record<string, number>; panel: { id: ID; day: string } | null }
 
 const empty = (): State['t'] => Object.fromEntries(TABLES.map((k) => [k, {}])) as State['t'];
 export const fresh = (): State => ({
   v: 1, mode: 'none', onboarded: false, me: '', familyId: '', mailName: '', t: empty(), dirty: {}, cursor: 0, inbox: [],
-  settings: { ai: null, calendarId: '', calendarName: '', busyIds: [], mods: { shop: true, meals: true, chores: true }, alerts: { morning: true, pack: true, changes: true, fresh: true } },
+  settings: { ai: null, calendars: [], calendarId: '', busyIds: [], mods: { shop: true, meals: true, chores: true }, alerts: { morning: true, pack: true, changes: true, fresh: true } },
   links: [], hints: {}, seenChanges: '', sitter: null,
 });
 
 const KEY = 'plan-v1';
 let state = fresh();
-let live: Live = { ready: false, toast: '', undo: null, reading: false, busy: [], today: localToday(), syncing: '', panel: null };
+let live: Live = { ready: false, toast: '', undo: null, reading: false, busy: [], today: localToday(), syncing: '', found: {}, panel: null };
 const subs = new Set<() => void>();
 const tell = () => subs.forEach((f) => f());
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -61,10 +62,16 @@ const sub = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; 
 export const useStore = () => useSyncExternalStore(sub, get, get);
 export const useLive = () => useSyncExternalStore(sub, getLive, getLive);
 
+/** Plans saved by the first version had a single calendar. */
+const oneCalendar = (s: any) => {
+  const c = s.settings; if (!c || c.calendars) return;
+  c.calendars = c.calendarId ? [{ id: c.calendarId, name: c.calendarName || 'Calendar' }] : [];
+  s.links = (s.links || []).map((l: Link) => ({ ...l, cal: c.calendarId })); delete c.calendarName;
+};
 export const load = async () => {
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    if (raw) { const s = JSON.parse(raw); if (s?.v === 1) { const f = fresh(); state = { ...f, ...s, t: { ...f.t, ...s.t }, settings: { ...f.settings, ...s.settings } }; } }
+    if (raw) { const s = JSON.parse(raw); if (s?.v === 1) { const f = fresh(); oneCalendar(s); state = { ...f, ...s, t: { ...f.t, ...s.t }, settings: { ...f.settings, ...s.settings } }; } }
   } catch { /* unreadable: start again rather than crash */ }
   // Whatever was waiting for more than 7 days goes, original included.
   const cut = new Date(Date.now() - 7 * 864e5).toISOString();
