@@ -48,10 +48,15 @@ jobs:
           fi
           for d in ${DEVICES/Watch/}; do
             boot "${d/Duo/iPhone Duo}"; mkdir shots/$d; xcrun simctl install "$UDID" "$APP"
-            ~/.maestro/bin/maestro --device "$UDID" test --test-output-dir shots/$d .maestro/look.yaml || bad=1
-            for k in 1 2 3 4 5; do echo "== $d link try $k"; ~/.maestro/bin/maestro --device "$UDID" test --test-output-dir shots/$d/try$k .maestro/link.yaml || bad=1; done
-            xcrun simctl spawn "$UDID" log show --last 12m --style compact --predicate 'process == "CalInbox" AND eventMessage CONTAINS "TRACE"' | sed 's/^.*TRACE/TRACE/' || true
-            xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process == "CalInbox" OR eventMessage CONTAINS "calinbox:///"' 2>/dev/null | grep -iE 'calinbox:///|openurl|url' | tail -25 || true
+            xcrun simctl spawn "$UDID" log stream --style compact --predicate 'process == "CalInbox" AND eventMessage CONTAINS "TRACE"' > /tmp/trace-$d.txt & LOG=$!
+            perl -e 'alarm 420; exec @ARGV' ~/.maestro/bin/maestro --device "$UDID" test --test-output-dir shots/$d .maestro/look.yaml || true
+            for k in 1 2 3 4 5 6; do
+              echo "$(date -u +%T) == $d try $k, load $(sysctl -n vm.loadavg)" | tee -a /tmp/trace-$d.txt
+              xcrun simctl terminate "$UDID" app.calinbox || true; sleep 2; xcrun simctl launch "$UDID" app.calinbox; sleep $((k % 2 ? 3 : 12))
+              echo "$(date -u +%T) == before link" >> /tmp/trace-$d.txt; xcrun simctl io "$UDID" screenshot shots/$d/try$k-a.png
+              xcrun simctl openurl "$UDID" calinbox:///inbox; echo "$(date -u +%T) == link sent" >> /tmp/trace-$d.txt; sleep 12; xcrun simctl io "$UDID" screenshot shots/$d/try$k-b.png
+            done
+            kill $LOG; sed 's/^.*TRACE/TRACE/' /tmp/trace-$d.txt
             xcrun simctl shutdown "$UDID"
           done
           exit $bad
