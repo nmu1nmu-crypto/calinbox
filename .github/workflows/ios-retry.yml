@@ -9,8 +9,9 @@ jobs:
     if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 8
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env: { GH_TOKEN: '${{ github.token }}', RUN: '${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}' }
+    env: { GH_TOKEN: '${{ github.token }}', RUN: '${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}', ALL: '${{ github.repository }}/actions/workflows/${{ github.event.workflow_run.workflow_id }}/runs', ID: '${{ github.event.workflow_run.id }}' }
     steps:
       - run: |
+          if [ "$(gh api "repos/$ALL?per_page=1" -q '.workflow_runs[0].id')" != "$ID" ]; then echo 'A newer run has taken over.'; exit 0; fi
           waiting=$(gh api "repos/$RUN/jobs" -q '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length')
           if [ "$waiting" != 0 ]; then gh api -X POST "repos/$RUN/rerun-failed-jobs"; else echo 'It ran, so there is something to fix.'; fi
