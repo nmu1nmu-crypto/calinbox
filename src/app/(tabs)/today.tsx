@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
+import { trace } from '../../platform/trace';
 import { Linking, View, useWindowDimensions } from 'react-native';
 import { clock, dayLong, plus } from '../../core/dates';
 import { columns, lanes } from '../../core/layout';
@@ -20,6 +21,7 @@ const AlertCard = ({ state }: { state: 'ask' | 'off' }) => {
 };
 
 export default function Today() {
+  useEffect(() => { trace('today shown'); });
   const s = useStore(), { today, alerts } = useLive(), [w, setW] = useState(0), [news, setNews] = useState(false), wide = useWindowDimensions().width >= 900;
   const all = people(s), list = useMemo(() => onDay(occ(s, today, today), today), [s, today]);
   const cols = columns(list, all, 5);
@@ -43,7 +45,7 @@ export default function Today() {
         {asked.length ? <View style={{ paddingHorizontal: 16, gap: 10 }}>{asked.map(({ a, o }) => <AskCard key={a.id} a={a} o={o} onOpen={() => openEvent(o)} />)}</View> : null}
         {alerts !== 'on' && s.mode === 'account' && !s.noAlerts ? <AlertCard state={alerts} /> : null}
         {whole.length ? <View style={{ paddingHorizontal: 16, gap: 6 }}>{whole.map((e) => <EventRow key={e.key} e={e} onPress={() => openEvent(e)} />)}</View> : null}
-        <View style={{ paddingLeft: 8, paddingRight: 12 }} onLayout={(e) => setW(e.nativeEvent.layout.width - 20)}>
+        <View style={{ paddingLeft: 8, paddingRight: 12 }} onLayout={(e) => { trace(`layout ${e.nativeEvent.layout.width}, had ${w}`); setW(e.nativeEvent.layout.width - 20); }}>
           <View style={{ flexDirection: 'row', paddingLeft: 38 }}>{cols.map((p) => <Tap key={p.id} accessibilityLabel={`${p.name}’s day`} onPress={() => router.navigate({ pathname: '/calendar', params: { only: p.id } })} style={{ flex: 1, alignItems: 'center', gap: 5, paddingTop: 4, paddingBottom: 8 }}><Face person={p} s={44} /><Txt s={14} w={700} numberOfLines={1}>{p.name}</Txt></Tap>)}</View>
           <View style={{ height: L.height, marginTop: 8 }}>
             {L.lines.map((h) => <View key={h.t + h.top} aria-hidden style={[row, { position: 'absolute', left: 0, right: 0, top: h.top - 9, height: 18, gap: 6 }]}><Txt s={12} w={500} c={T.sub} style={{ width: 38, marginLeft: -6, textAlign: 'right' }}>{h.t}</Txt><View style={{ flex: 1, height: 1, backgroundColor: T.line }} /></View>)}

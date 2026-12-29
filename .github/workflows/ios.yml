@@ -49,6 +49,8 @@ jobs:
           for d in ${DEVICES/Watch/}; do
             boot "${d/Duo/iPhone Duo}"; mkdir shots/$d; xcrun simctl install "$UDID" "$APP"
             ~/.maestro/bin/maestro --device "$UDID" test --test-output-dir shots/$d .maestro/look.yaml || bad=1
+            for k in 1 2 3 4 5; do echo "== $d link try $k"; ~/.maestro/bin/maestro --device "$UDID" test --test-output-dir shots/$d/try$k .maestro/link.yaml || bad=1; done
+            xcrun simctl spawn "$UDID" log show --last 12m --style compact --predicate 'process == "CalInbox" AND eventMessage CONTAINS "TRACE"' | sed 's/^.*TRACE/TRACE/' || true
             xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process == "CalInbox" OR eventMessage CONTAINS "calinbox:///"' 2>/dev/null | grep -iE 'calinbox:///|openurl|url' | tail -25 || true
             xcrun simctl shutdown "$UDID"
           done

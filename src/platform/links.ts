@@ -4,19 +4,20 @@
 import { requireOptionalNativeModule } from 'expo';
 import { addEventListener, clearInitialURL, getLinkingURL } from 'expo-linking';
 import { AppState, Platform } from 'react-native';
+import { trace } from './trace';
 
 export const screenOf = (url: string | null) => /^calinbox:\/{2,3}(today|inbox|calendar)\/?$/.exec(url || '')?.[1] || '';
 export const followLinks = (go: (path: string) => void) => {
   if (Platform.OS !== 'ios') return () => {};
-  const take = () => { const to = screenOf(getLinkingURL()); if (to) clearInitialURL(); return to; };
+  const take = () => { const u = getLinkingURL(), to = screenOf(u); if (u) trace(`link take ${u} -> ${to}`); if (to) clearInitialURL(); return to; };
   // The router has already opened the link that started the app
-  take();
+  trace('link first take'); take();
   const follow = () => { const to = take(); if (to) go(`/${to}`); };
   let later: ReturnType<typeof setTimeout>[] = [];
   const stop = () => { later.forEach(clearTimeout); later = []; };
   const native = requireOptionalNativeModule('ExpoLinking') as { addListener?: (e: string, f: () => void) => { remove: () => void } } | null;
-  const came = native?.addListener?.('onURLReceived', follow);
-  const url = addEventListener('url', follow);
-  const state = AppState.addEventListener('change', (s) => { if (s === 'active') { follow(); stop(); later = [700, 2000, 5000].map((ms) => setTimeout(follow, ms)); } });
+  const came = native?.addListener?.('onURLReceived', () => { trace('link native event'); follow(); });
+  const url = addEventListener('url', () => { trace('link url event'); follow(); });
+  const state = AppState.addEventListener('change', (s) => { trace(`app ${s}`); if (s === 'active') { follow(); stop(); later = [700, 2000, 5000].map((ms) => setTimeout(follow, ms)); } });
   return () => { url.remove(); came?.remove(); state.remove(); stop(); };
 };

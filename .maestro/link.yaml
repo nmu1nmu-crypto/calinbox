@@ -1,0 +1,10 @@
+appId: app.calinbox
+---
+- stopApp
+- launchApp: { clearState: false }
+- extendedWaitUntil: { visible: "One lift to sort.*", timeout: 30000 }
+- openLink: calinbox:///inbox
+- extendedWaitUntil: { visible: "Open|3 new events.*", timeout: 20000 }
+- takeScreenshot: a
+- runFlow: { when: { visible: "Open" }, commands: [{ tapOn: "Open" }] }
+- extendedWaitUntil: { visible: "3 new events.*", timeout: 15000 }
