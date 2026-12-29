@@ -20,6 +20,9 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17, cache: gradle }
       - run: npm ci
+      - name: Add Google's alert settings, if they are saved
+        env: { SETTINGS: '${{ secrets.GOOGLE_SERVICES }}' }
+        run: if [ -n "$SETTINGS" ]; then printf '%s' "$SETTINGS" > google-services.json; else echo 'No settings saved, so this app has no alerts.'; fi
       - run: npx expo prebuild --platform android --no-install
       - run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --console=plain
         working-directory: android
