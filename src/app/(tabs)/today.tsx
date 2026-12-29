@@ -20,10 +20,12 @@ const AlertCard = ({ state }: { state: 'ask' | 'off' }) => {
 };
 
 export default function Today() {
-  const s = useStore(), { today, alerts } = useLive(), [w, setW] = useState(0), [news, setNews] = useState(false), wide = useWindowDimensions().width >= 900;
+  const s = useStore(), { today, alerts } = useLive(), win = useWindowDimensions().width, wide = win >= 900, [w, setW] = useState(0), [news, setNews] = useState(false);
   const all = people(s), list = useMemo(() => onDay(occ(s, today, today), today), [s, today]);
   const cols = columns(list, all, 5);
-  const L = lanes(list, cols), cw = Math.max(0, w - 38) / Math.max(1, cols.length);
+  const L = lanes(list, cols), n1 = Math.max(1, cols.length), cw = Math.max(0, (w || Math.min(win, 1200) * (wide ? 0.6 : 1) - 20) - 38) / n1;
+  // Plans are placed by share of the row, so they show even before the row has been measured
+  const share = (k: number) => `${(100 * k) / n1}%` as const;
   const lifts = liftsToSort(list, all), whole = list.filter((e) => !e.start), pack = packFor(s, today, new Date().getHours());
   const tomorrow = useMemo(() => onDay(occ(s, plus(today, 1), plus(today, 1)), plus(today, 1)), [s, today]);
   const act = rows(s, 'activity').sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30), unseen = act.filter((a) => a.at > s.seenChanges && a.personId !== s.me).length;
@@ -49,8 +51,8 @@ export default function Today() {
             {L.lines.map((h) => <View key={h.t + h.top} aria-hidden style={[row, { position: 'absolute', left: 0, right: 0, top: h.top - 9, height: 18, gap: 6 }]}><Txt s={12} w={500} c={T.sub} style={{ width: 38, marginLeft: -6, textAlign: 'right' }}>{h.t}</Txt><View style={{ flex: 1, height: 1, backgroundColor: T.line }} /></View>)}
             <View style={{ position: 'absolute', left: 38, right: 0, top: 0, bottom: 0 }}>
               {L.gaps.map((g) => <View key={g.top} style={[center, { position: 'absolute', left: 2, right: 2, top: g.top, height: 44, borderRadius: 10, backgroundColor: T.fog }]}><Txt s={14} w={500} c={T.sub}>{g.t}</Txt></View>)}
-              {w ? L.blocks.map((b) => { const slot = (cw * b.span) / b.slots, tight = slot < 74, two = b.t.includes(' ') && (tight || b.h > 58); return <Tap key={b.key} accessibilityLabel={`${b.t}, ${b.sub}${b.color !== 'all' ? ', ' + label(s, b.color) : ''}`} onPress={() => openEvent(b.occ)} style={{ position: 'absolute', left: b.col * cw + b.slot * slot, width: slot, top: b.top, height: b.h, borderWidth: 2, borderColor: T.bg, borderRadius: 12, backgroundColor: colorOf(s.t.people, b.color), paddingHorizontal: tight ? 2 : 6, paddingTop: 3, overflow: 'hidden' }}><Txt s={tight ? 11 : 13} w={700} l={1.2} numberOfLines={two ? 2 : 1}>{b.t}</Txt>{two && b.h <= 50 ? null : <Txt s={tight ? 11 : 12} w={500} l={1.2} numberOfLines={1}>{b.sub}</Txt>}</Tap>; }) : null}
-              {w ? L.asks.map((a) => <Tap key={a.key} accessibilityLabel={`${kid ? 'Ask if ' : ''}${label(s, a.person.id)} ${kid ? 'can take' : 'takes'} ${label(s, a.occ.kid)} to ${a.occ.title} at ${clock(a.occ.start)}`} onPress={() => choose(a)} style={[center, { position: 'absolute', left: a.col * cw + 1, width: cw - 2, top: a.top + 1, height: a.h - 2, borderWidth: 2, borderStyle: 'dashed', borderColor: T.ink, borderRadius: 12, backgroundColor: T.bg }]}><Txt s={15} w={700} numberOfLines={1}>{label(s, a.person.id)}?</Txt></Tap>) : null}
+              {L.blocks.map((b) => { const slot = (cw * b.span) / b.slots, tight = slot < 74, two = b.t.includes(' ') && (tight || b.h > 58); return <Tap key={b.key} accessibilityLabel={`${b.t}, ${b.sub}${b.color !== 'all' ? ', ' + label(s, b.color) : ''}`} onPress={() => openEvent(b.occ)} style={{ position: 'absolute', left: share(b.col + (b.slot * b.span) / b.slots), width: share(b.span / b.slots), top: b.top, height: b.h, borderWidth: 2, borderColor: T.bg, borderRadius: 12, backgroundColor: colorOf(s.t.people, b.color), paddingHorizontal: tight ? 2 : 6, paddingTop: 3, overflow: 'hidden' }}><Txt s={tight ? 11 : 13} w={700} l={1.2} numberOfLines={two ? 2 : 1}>{b.t}</Txt>{two && b.h <= 50 ? null : <Txt s={tight ? 11 : 12} w={500} l={1.2} numberOfLines={1}>{b.sub}</Txt>}</Tap>; })}
+              {L.asks.map((a) => <Tap key={a.key} accessibilityLabel={`${kid ? 'Ask if ' : ''}${label(s, a.person.id)} ${kid ? 'can take' : 'takes'} ${label(s, a.occ.kid)} to ${a.occ.title} at ${clock(a.occ.start)}`} onPress={() => choose(a)} style={[center, { position: 'absolute', left: share(a.col), width: share(1), top: a.top + 1, height: a.h - 2, borderWidth: 2, borderStyle: 'dashed', borderColor: T.ink, borderRadius: 12, backgroundColor: T.bg }]}><Txt s={15} w={700} numberOfLines={1}>{label(s, a.person.id)}?</Txt></Tap>)}
             </View>
           </View>
         </View>

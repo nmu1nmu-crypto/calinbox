@@ -48,6 +48,8 @@ jobs:
           fi
           for d in ${DEVICES/Watch/}; do
             boot "${d/Duo/iPhone Duo}"; mkdir shots/$d; xcrun simctl install "$UDID" "$APP"
+            # A Mac that has just started a new phone is busy for minutes, which makes the app look slow or stuck
+            for i in $(seq 1 40); do l=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ "$l" -lt 15 ] && break; sleep 15; done; echo "$d starts with load $l"
             ~/.maestro/bin/maestro --device "$UDID" test --test-output-dir shots/$d .maestro/look.yaml || bad=1
             xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process == "CalInbox" OR eventMessage CONTAINS "calinbox:///"' 2>/dev/null | grep -iE 'calinbox:///|openurl|url' | tail -25 || true
             xcrun simctl shutdown "$UDID"
