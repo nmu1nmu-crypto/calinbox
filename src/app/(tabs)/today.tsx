@@ -1,18 +1,26 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { Linking, View, useWindowDimensions } from 'react-native';
 import { clock, dayLong, plus } from '../../core/dates';
 import { columns, lanes } from '../../core/layout';
 import { liftsToSort } from '../../core/clash';
 import { onDay } from '../../core/recur';
-import { askLift, askable, asksForMe, isKid, label, occ, packFor, people, rows, say, set, setDriver, stamp, tickNeed, useLive, useStore } from '../../data/store';
+import { askLift, askable, asksForMe, isKid, label, occ, packFor, people, rows, say, set, setDriver, setLive, stamp, tickNeed, useLive, useStore } from '../../data/store';
+import { registerPhone } from '../../data/remote';
+import { allowAlerts } from '../../platform/alerts';
 import { R, T, pale } from '../../ui/theme';
 import { openEvent } from '../../ui/open';
 import { AskCard } from '../../ui/AskCard';
-import { Card, EventRow, Face, H1, H2, Icon, IconBtn, Page, Sheet, Tap, Tick, Txt, center, colorOf, row } from '../../ui/kit';
+import { Card, EventRow, Face, H1, H2, Icon, IconBtn, Page, Sheet, Small, Tap, Tick, Txt, center, colorOf, row } from '../../ui/kit';
+
+/** Without alerts nobody hears about a change or a lift question, so this stays until the person chooses. */
+const AlertCard = ({ state }: { state: 'ask' | 'off' }) => {
+  const on = async () => { if (state === 'off') { void Linking.openSettings(); return; } const yes = await allowAlerts(); setLive({ alerts: yes ? 'on' : 'off' }); if (yes) { say('Alerts are on'); void registerPhone(); } };
+  return <View role="article" style={{ marginHorizontal: 16, borderRadius: R, backgroundColor: T.tint, padding: 16, gap: 12 }}><View><H2>Alerts are off on this device</H2><Txt s={15}>{state === 'off' ? 'You won’t hear when a plan changes or someone asks you for a lift. Turn on notifications in your phone’s settings.' : 'Turn them on to hear when a plan changes or someone asks you for a lift.'}</Txt></View><View style={[row, { gap: 8 }]}><Small tone="white" t="Not now" onPress={() => set({ noAlerts: true })} style={{ flex: 1 }} /><Small t={state === 'off' ? 'Open settings' : 'Turn on'} onPress={() => void on()} style={{ flex: 1 }} /></View></View>;
+};
 
 export default function Today() {
-  const s = useStore(), { today } = useLive(), [w, setW] = useState(0), [news, setNews] = useState(false), wide = useWindowDimensions().width >= 900;
+  const s = useStore(), { today, alerts } = useLive(), [w, setW] = useState(0), [news, setNews] = useState(false), wide = useWindowDimensions().width >= 900;
   const all = people(s), list = useMemo(() => onDay(occ(s, today, today), today), [s, today]);
   const cols = columns(list, all, 5);
   const L = lanes(list, cols), cw = Math.max(0, w - 38) / Math.max(1, cols.length);
@@ -33,6 +41,7 @@ export default function Today() {
         </View>
         <View style={wide ? { flexDirection: 'row', gap: 8, alignItems: 'flex-start' } : { gap: 14 }}><View style={wide ? { flex: 3, gap: 14 } : { gap: 14 }}>
         {asked.length ? <View style={{ paddingHorizontal: 16, gap: 10 }}>{asked.map(({ a, o }) => <AskCard key={a.id} a={a} o={o} onOpen={() => openEvent(o)} />)}</View> : null}
+        {alerts !== 'on' && s.mode === 'account' && !s.noAlerts ? <AlertCard state={alerts} /> : null}
         {whole.length ? <View style={{ paddingHorizontal: 16, gap: 6 }}>{whole.map((e) => <EventRow key={e.key} e={e} onPress={() => openEvent(e)} />)}</View> : null}
         <View style={{ paddingLeft: 8, paddingRight: 12 }} onLayout={(e) => setW(e.nativeEvent.layout.width - 20)}>
           <View style={{ flexDirection: 'row', paddingLeft: 38 }}>{cols.map((p) => <Tap key={p.id} accessibilityLabel={`${p.name}’s day`} onPress={() => router.navigate({ pathname: '/calendar', params: { only: p.id } })} style={{ flex: 1, alignItems: 'center', gap: 5, paddingTop: 4, paddingBottom: 8 }}><Face person={p} s={44} /><Txt s={14} w={700} numberOfLines={1}>{p.name}</Txt></Tap>)}</View>

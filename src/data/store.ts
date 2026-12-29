@@ -34,19 +34,21 @@ export interface State {
   paidUntil: string;
   /** How many things this phone has read this month, for the free plan. */
   reads: { month: string; n: number };
+  /** The person said not now to alerts on this phone. */
+  noAlerts: boolean;
 }
-export interface Live { ready: boolean; toast: string; undo: (() => void) | null; reading: boolean; busy: Busy[]; today: string; syncing: '' | 'on' | 'offline'; /** Events found in each phone calendar, or -1 when it can't be read. */ found: Record<string, number>; panel: { id: ID; day: string } | null }
+export interface Live { ready: boolean; toast: string; undo: (() => void) | null; reading: boolean; busy: Busy[]; today: string; /** Whether this phone may show alerts. */ alerts: 'on' | 'ask' | 'off'; syncing: '' | 'on' | 'offline'; /** Events found in each phone calendar, or -1 when it can't be read. */ found: Record<string, number>; panel: { id: ID; day: string } | null }
 
 const empty = (): State['t'] => Object.fromEntries(TABLES.map((k) => [k, {}])) as State['t'];
 export const fresh = (): State => ({
   v: 1, mode: 'none', onboarded: false, me: '', familyId: '', mailName: '', t: empty(), dirty: {}, cursor: 0, inbox: [],
   settings: { ai: null, calendars: [], calendarId: '', busyIds: [], mods: { shop: true, meals: true, chores: true }, alerts: { morning: true, pack: true, changes: true, messages: true, asks: true, fresh: true } },
-  links: [], hints: {}, seenChanges: '', sitter: null, paidUntil: '', reads: { month: '', n: 0 },
+  links: [], hints: {}, seenChanges: '', sitter: null, paidUntil: '', reads: { month: '', n: 0 }, noAlerts: false,
 });
 
 const KEY = 'plan-v1';
 let state = fresh();
-let live: Live = { ready: false, toast: '', undo: null, reading: false, busy: [], today: localToday(), syncing: '', found: {}, panel: null };
+let live: Live = { ready: false, toast: '', undo: null, reading: false, busy: [], today: localToday(), alerts: 'on', syncing: '', found: {}, panel: null };
 const subs = new Set<() => void>();
 const tell = () => subs.forEach((f) => f());
 let timer: ReturnType<typeof setTimeout> | undefined;

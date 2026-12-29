@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
 import { deleteEverything, exportAll, hasServer, registerPhone, signOut } from '../data/remote';
-import { isKid, say, setSettings, useLive, useStore } from '../data/store';
+import { isKid, say, setLive, setSettings, useLive, useStore } from '../data/store';
 import { allowAlerts } from '../platform/alerts';
 import { saveText } from '../platform/files';
 import { shareFile } from '../platform/share';
@@ -15,7 +15,7 @@ export default function Settings() {
   const s = useStore(), { syncing } = useLive(), { mods, alerts } = s.settings, [del, setDel] = useState(false), [busy, setBusy] = useState(false);
   const kid = isKid(s);
   const mod = (k: keyof typeof mods, t: string, last = false) => <Toggle label={t} on={mods[k]} last={last} onPress={() => setSettings({ mods: { ...mods, [k]: !mods[k] } })} />;
-  const alert = (k: keyof typeof alerts, t: string, last = false) => <Toggle label={t} on={alerts[k]} last={last} onPress={() => { const on = !alerts[k]; setSettings({ alerts: { ...alerts, [k]: on } }); void (on ? allowAlerts() : Promise.resolve(true)).then((ok) => { if (!ok && Platform.OS !== 'web') say('Alerts are off for this app in your phone’s settings.'); return registerPhone(); }); }} />;
+  const alert = (k: keyof typeof alerts, t: string, last = false) => <Toggle label={t} on={alerts[k]} last={last} onPress={() => { const on = !alerts[k]; setSettings({ alerts: { ...alerts, [k]: on } }); void (on ? allowAlerts() : Promise.resolve(true)).then((ok) => { if (on) setLive({ alerts: ok ? 'on' : 'off' }); if (!ok && Platform.OS !== 'web') say('Alerts are off for this app in your phone’s settings.'); return registerPhone(); }); }} />;
   const wipe = async () => { setBusy(true); const e = await deleteEverything(); setBusy(false); if (e) say(e); else { setDel(false); router.dismissAll(); router.replace('/welcome'); } };
   return (
     <View style={{ flex: 1 }}>

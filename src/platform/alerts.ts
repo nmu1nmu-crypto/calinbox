@@ -7,6 +7,8 @@ import { get, getLive, occ } from '../data/store';
 
 Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }) });
 
+/** 'on', 'ask' while the phone would still show its question, or 'off' once the person has said no and only the phone's settings can change it. */
+export const alertState = async (): Promise<'on' | 'ask' | 'off'> => { try { const p = await Notifications.getPermissionsAsync(); return p.granted ? 'on' : p.canAskAgain ? 'ask' : 'off'; } catch { return 'on'; } };
 export const allowAlerts = async () => (await Notifications.requestPermissionsAsync()).granted;
 const at = (d: string, h: number) => new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8), h, 0, 0);
 const many = (n: number, one: string, more: string) => (n === 1 ? `1 ${one}` : `${n} ${more}`);

@@ -14,7 +14,7 @@ import { localToday } from '../core/dates';
 import { afterChange, flush, get, getLive, load, onDropFile, say, setLive, useLive } from '../data/store';
 import { onEnded, openFamily, start, sync } from '../data/remote';
 import { drop } from '../platform/files';
-import { onOpenAlert, planAlerts } from '../platform/alerts';
+import { alertState, onOpenAlert, planAlerts } from '../platform/alerts';
 import { readBusy, syncCalendar } from '../platform/calendar';
 import { keepFresh } from '../platform/background';
 import { followLinks } from '../platform/links';
@@ -29,7 +29,7 @@ onEnded(() => { router.dismissAll?.(); router.replace('/welcome'); say('Your pla
 
 let later: ReturnType<typeof setTimeout> | undefined;
 const follow = () => { clearTimeout(later); later = setTimeout(() => { void syncCalendar(); void planAlerts(); updateWidgets(); toWatch(); }, 1500); };
-const wake = () => { const today = localToday(); if (today !== getLive().today) setLive({ today }); void sync(); void readBusy(); follow(); };
+const wake = () => { const today = localToday(); if (today !== getLive().today) setLive({ today }); void sync(); void readBusy(); void alertState().then((alerts) => setLive({ alerts })); follow(); };
 
 export default function Layout() {
   const [fonts, failed] = useFonts({ Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, Onest_800ExtraBold });
