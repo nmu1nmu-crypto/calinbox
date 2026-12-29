@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
-import { TABLES, type Activity, type CalEvent, type ID, type InboxItem, type Occ, type Override, type Person, type Tables, type TableName, type Who } from '../core/types';
+import { TABLES, type Activity, type Ask, type CalEvent, type ID, type InboxItem, type Occ, type Override, type Person, type Tables, type TableName, type Who } from '../core/types';
 import { clock, dayName, dayShort, diff, localToday, plus } from '../core/dates';
 import { closedDays, expand, onDay } from '../core/recur';
 import type { Busy } from '../core/clash';
@@ -13,7 +13,7 @@ export interface Settings {
   calendarId: string;                       // the one new plans are added to, or '' for none
   busyIds: string[];                        // work calendars: only busy times are read
   mods: { shop: boolean; meals: boolean; chores: boolean };
-  alerts: { morning: boolean; pack: boolean; changes: boolean; messages: boolean; fresh: boolean };
+  alerts: { morning: boolean; pack: boolean; changes: boolean; messages: boolean; asks: boolean; fresh: boolean };
 }
 export interface State {
   v: 1;
@@ -30,14 +30,18 @@ export interface State {
   hints: Record<string, Who>;
   seenChanges: string;
   sitter: { url: string; expires: string } | null;
+  /** When the family's paid plan ends, or '' without one. */
+  paidUntil: string;
+  /** How many things this phone has read this month, for the free plan. */
+  reads: { month: string; n: number };
 }
 export interface Live { ready: boolean; toast: string; undo: (() => void) | null; reading: boolean; busy: Busy[]; today: string; syncing: '' | 'on' | 'offline'; /** Events found in each phone calendar, or -1 when it can't be read. */ found: Record<string, number>; panel: { id: ID; day: string } | null }
 
 const empty = (): State['t'] => Object.fromEntries(TABLES.map((k) => [k, {}])) as State['t'];
 export const fresh = (): State => ({
   v: 1, mode: 'none', onboarded: false, me: '', familyId: '', mailName: '', t: empty(), dirty: {}, cursor: 0, inbox: [],
-  settings: { ai: null, calendars: [], calendarId: '', busyIds: [], mods: { shop: true, meals: true, chores: true }, alerts: { morning: true, pack: true, changes: true, messages: true, fresh: true } },
-  links: [], hints: {}, seenChanges: '', sitter: null,
+  settings: { ai: null, calendars: [], calendarId: '', busyIds: [], mods: { shop: true, meals: true, chores: true }, alerts: { morning: true, pack: true, changes: true, messages: true, asks: true, fresh: true } },
+  links: [], hints: {}, seenChanges: '', sitter: null, paidUntil: '', reads: { month: '', n: 0 },
 });
 
 const KEY = 'plan-v1';
@@ -112,7 +116,9 @@ export const kids = (s: State) => people(s).filter((p) => p.kind === 'child');
 export const occ = (s: State, from: string, to: string) => expand(rows(s, 'events'), from, to);
 export const label = (s: State, id: Who) => (id === 'all' ? 'Everyone' : id === 'car' ? 'Carpool' : s.t.people[id]?.label || s.t.people[id]?.name || '');
 export const first = (s: State, id: Who) => (id === 'all' ? 'Everyone' : id === 'car' ? 'Carpool' : s.t.people[id]?.name || '');
-export const mail = (s: State) => (BRAND.forwarding && s.mailName ? `${s.mailName}@${BRAND.mailDomain}` : '');
+/** An older child using their own sign-in. The server holds them to the same limits. */
+export const isKid = (s: State) => s.mode === 'account' && s.t.people[s.me]?.kind === 'child';
+export const mail = (s: State) => (!isKid(s) && BRAND.forwarding && s.mailName ? `${s.mailName}@${BRAND.mailDomain}` : '');
 export const starsOf = (s: State, p: Person) => rows(s, 'chore_done').filter((d) => d.personId === p.id).length - (p.starsSpent || 0);
 
 export const log = (t: string, d: string) => {
@@ -137,8 +143,38 @@ export const setDriver = (o: Occ, leg: 'who' | 'back', who: Who) => {
   const p: Override = leg === 'who' && !o.back && who !== 'car' ? { who, back: who } : { [leg]: who };
   const before = s.t.events[o.id];
   changeOcc(o, p);
+  // Once someone is taking them, nobody else needs to answer.
+  if (who) remove('asks', rows(s, 'asks').filter((a) => a.state === 'open' && a.eventId === o.id && a.day === o.day && p[a.leg]).map((a) => a.id));
   if (who) log(`${first(s, who)} is ${leg === 'who' ? 'taking' : 'collecting'} ${kid}`, `${o.title}, ${dayShort(o.date)}${o.start ? ' at ' + clock(leg === 'who' ? o.start : o.end || o.start) : ''}`);
   say(who ? `${label(s, who)} is ${leg === 'who' ? 'taking' : 'collecting'} ${kid}${o.start ? ' at ' + clock(leg === 'who' ? o.start : o.end || o.start) : ''}` : 'Nobody yet', () => put('events', [before]));
+};
+// ------------------------------------------------------------------ "Can you take them?"
+/** Grown-ups who would get the question: everyone else who has joined. */
+export const askable = (s: State) => adults(s).filter((p) => p.id !== s.me && (s.mode === 'sample' || (s.mode === 'account' && !!p.userId)));
+/** The latest question to each person about one way of a lift. */
+export const asksFor = (s: State, o: Occ, leg: Ask['leg']) => rows(s, 'asks').filter((a) => a.eventId === o.id && a.day === o.day && a.leg === leg).sort((a, b) => b.at.localeCompare(a.at));
+/** Questions waiting for me, with the event each is about. */
+export const asksForMe = (s: State, today: string): { a: Ask; o: Occ }[] => {
+  const mine = rows(s, 'asks').filter((a) => a.to === s.me && a.state === 'open'); if (!mine.length) return [];
+  const list = occ(s, today, plus(today, 60));
+  return mine.flatMap((a) => { const o = list.find((e) => e.id === a.eventId && e.day === a.day); return o && o.date >= today && !o[a.leg] ? [{ a, o }] : []; }).sort((x, y) => (x.o.date + x.o.start).localeCompare(y.o.date + y.o.start));
+};
+export const askLine = (s: State, a: Ask, o: Occ) => `Can you ${a.leg === 'who' ? 'take' : 'collect'} ${o.kid === 'all' ? 'everyone' : first(s, o.kid) || 'them'}?`;
+export const askLift = (o: Occ, leg: Ask['leg'], to: ID) => {
+  const s = state, old = asksFor(s, o, leg).filter((a) => a.to === to);
+  if (old.some((a) => a.state === 'open')) { say(`${label(s, to)} hasn’t answered yet`); return; }
+  // A new question each time, so asking again sends a new alert.
+  remove('asks', old.map((a) => a.id));
+  const id = uid(); put('asks', [{ id, eventId: o.id, day: o.day, leg, from: s.me, to, state: 'open', at: stamp() }]);
+  say(`Asked ${label(s, to)}`, () => remove('asks', [id]));
+};
+export const answerAsk = (id: ID, yes: boolean) => {
+  const s = state, a = s.t.asks[id]; if (!a || a.deleted || a.state !== 'open' || a.to !== s.me) return;
+  const o = asksForMe(s, live.today).find((x) => x.a.id === id)?.o; if (!o) return;
+  patch('asks', id, { state: yes ? 'yes' : 'no' });
+  if (yes) { setDriver(o, a.leg, s.me); return; }
+  log(`${first(s, s.me)} can’t ${a.leg === 'who' ? 'take' : 'collect'} ${o.kid === 'all' ? 'everyone' : first(s, o.kid)}`, `${o.title}, ${dayShort(o.date)}${o.start ? ' at ' + clock(a.leg === 'who' ? o.start : o.end || o.start) : ''}`);
+  say(`We’ll let ${label(s, a.from)} know`, () => patch('asks', id, { state: 'open' }));
 };
 export const tickNeed = (o: Occ, t: string) => changeOcc(o, { done: o.needs.filter((n) => (n.t === t ? !n.on : n.on)).map((n) => n.t) });
 export const deleteOcc = (o: Occ, every: boolean) => {

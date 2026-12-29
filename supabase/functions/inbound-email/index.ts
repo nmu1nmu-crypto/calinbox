@@ -1,12 +1,12 @@
 // Receives emails that parents forward to their family's address (from Postmark's inbound webhook).
 // It stores the email for the family's own phone to collect and read. Nothing here reads or analyses it.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { push } from '../_shared/push.ts';
+import { keysFrom, push } from '../_shared/push.ts';
 import { fileKind, familyName, plain, same } from './lib.ts';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const user = Deno.env.get('INBOUND_USER') || '', pass = Deno.env.get('INBOUND_PASS') || '', domain = Deno.env.get('INBOUND_DOMAIN') || 'in.calinbox.squareup365.com';
-const keys = { key: Deno.env.get('APNS_KEY') || '', id: Deno.env.get('APNS_KEY_ID') || '', team: Deno.env.get('APNS_TEAM_ID') || '' };
+const keys = keysFrom((n) => Deno.env.get(n));
 const MAX = 10 * 1024 * 1024;
 
 Deno.serve(async (req) => {
@@ -36,8 +36,9 @@ Deno.serve(async (req) => {
   const save = await db.from('mail').insert({ family_id: family.id, sender: String(m.From || '').slice(0, 200), subject: String(m.Subject || '').slice(0, 300), body: plain(m.TextBody, m.HtmlBody).slice(0, 60000), files });
   if (save.error) { if (files.length) await db.storage.from('mail').remove(files.map((f) => f.path)); return new Response('later', { status: 500 }); }
 
-  const { data: phones } = await db.from('devices').select('token').eq('family_id', family.id).eq('want_new', true);
-  const gone = await push((phones || []).map((p) => p.token), { title: 'New email to check', body: 'Open your inbox to see what it says.', url: '/inbox' }, keys);
+  const { data: phones } = await db.from('devices').select('token, user_id').eq('family_id', family.id).eq('want_new', true);
+  const { data: grown } = await db.from('members').select('user_id').eq('family_id', family.id).eq('role', 'adult');
+  const gone = await push((phones || []).filter((p) => (grown || []).some((g) => g.user_id === p.user_id)).map((p) => p.token), { title: 'New email to check', body: 'Open your inbox to see what it says.', url: '/inbox' }, keys);
   if (gone.length) await db.from('devices').delete().in('token', gone);
   return new Response('ok');
 });

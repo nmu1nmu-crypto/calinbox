@@ -5,7 +5,7 @@ import type { Meal, Person } from '../../core/types';
 import { AISLE_ORDER, aisleOf } from '../../core/shop';
 import { dayName, plus } from '../../core/dates';
 import { iconFor } from '../../core/parse';
-import { kids, patch, put, remove, rows, say, stamp, starsOf, uid, useLive, useStore } from '../../data/store';
+import { isKid, kids, patch, put, remove, rows, say, stamp, starsOf, uid, useLive, useStore } from '../../data/store';
 import { R, T, pale } from '../../ui/theme';
 import { Btn, Card, Face, Field, H1, H2, Icon, IconBtn, Input, LinkBtn, Page, Seg, Sheet, Small, Star, Tap, Tick, Txt, center, row } from '../../ui/kit';
 
@@ -20,6 +20,8 @@ export default function Household() {
   const tabs = ([['shop', 'Shopping'], ['meals', 'Meals'], ['chores', 'Chores']] as const).filter(([k]) => m[k]).map(([k, t]) => ({ k, t }));
   const [want, setTab] = useState<Tab>('shop'), tab = tabs.some((x) => x.k === want) ? want : tabs[0]?.k;
   const [item, setItem] = useState(''), [meal, setMeal] = useState<Meal | null>(null), [need, setNeed] = useState(''), [kid, setKid] = useState(''), [chore, setChore] = useState('');
+  /** A child ticks their own chores. Grown-ups choose them, and what the stars are for. */
+  const child = isKid(s), can = (id: string) => !child || id === s.me;
   const shop = rows(s, 'shopping'), who = s.t.people[kid];
   const buy = (ts: string[]) => put('shopping', ts.map((t) => ({ id: uid(), t, aisle: aisleOf(t), personId: s.me, on: false, at: stamp() })));
   const add = () => { const ts = item.split(/,|\n/).map((x) => x.trim()).filter(Boolean); if (ts.length) buy(ts); setItem(''); };
@@ -36,10 +38,10 @@ export default function Household() {
           <Card key={x.date} style={{ paddingVertical: 14 }}><Tap accessibilityLabel={`${dayName(x.date)}, ${x.t || 'choose a meal'}`} onPress={() => { setMeal(x); setNeed(x.need.join(', ')); }} style={[row, { gap: 12 }]}><View style={{ flex: 1 }}><Txt s={14} w={600}>{k ? dayName(x.date) : 'Tonight'}</Txt><H2 size={22}>{x.t || 'Choose a meal'}</H2></View><View style={[center, { width: 56, height: 56, borderRadius: 28, backgroundColor: '#fff' }]}><Icon n={x.t ? 'eat' : 'plus'} s={28} /></View></Tap>{x.need.length && x.t ? x.added ? <Txt s={14} c={T.sub} style={{ paddingTop: 6 }}>On the shopping list</Txt> : <LinkBtn t={`Add ${join(x.need).toLowerCase()} to shopping`} onPress={() => addMeal(x)} /> : null}</Card>
         )) : tab === 'chores' ? kids(s).length ? kids(s).map((p) => { const list = rows(s, 'chores').filter((c) => c.personId === p.id).sort((a, b) => a.order - b.order), stars = starsOf(s, p), goal = p.goalStars || 20; return (
           <View key={p.id} style={{ backgroundColor: pale(p.color), borderRadius: R, padding: 16, gap: 12 }}>
-            <Tap accessibilityLabel={`Change ${p.name}’s chores and reward`} onPress={() => setKid(p.id)} style={[row, { gap: 12 }]}><Face person={p} s={60} /><View style={{ flex: 1 }}><H2 size={24}>{p.name}</H2><Txt s={15} w={600}>{goalLine(p, stars)}</Txt></View><Txt s={30} w={700}>{stars}</Txt><Star s={24} /></Tap>
+            <Tap accessibilityLabel={child ? `${p.name}, ${stars} stars` : `Change ${p.name}’s chores and reward`} accessibilityRole={child ? 'none' : 'button'} onPress={child ? undefined : () => setKid(p.id)} style={[row, { gap: 12 }]}><Face person={p} s={60} /><View style={{ flex: 1 }}><H2 size={24}>{p.name}</H2><Txt s={15} w={600}>{goalLine(p, stars)}</Txt></View><Txt s={30} w={700}>{stars}</Txt><Star s={24} /></Tap>
             {p.goal ? <View style={{ height: 14, borderRadius: 7, backgroundColor: 'rgba(255,255,255,.6)', overflow: 'hidden' }}><View style={{ height: 14, borderRadius: 7, backgroundColor: T.ink, width: `${Math.max(0, Math.min(100, (stars / goal) * 100))}%` }} /></View> : null}
-            {list.length ? <View style={{ backgroundColor: '#fff', borderRadius: R, paddingHorizontal: 16, paddingVertical: 4 }}>{list.map((c) => { const d = s.t.chore_done[`${c.id}-${today}`], on = !!d && !d.deleted; return <Tick key={c.id} t={c.t} on={on} onPress={() => tickChore(c.id, p.id, today, !on)} right={<Icon n={c.icon} />} />; })}</View> : <Btn tone="white" t="Choose chores" onPress={() => setKid(p.id)} />}
-            {list.length ? <Btn t={`Hand the phone to ${p.name}`} onPress={() => router.push(`/kid/${p.id}`)} /> : null}
+            {list.length ? <View style={{ backgroundColor: '#fff', borderRadius: R, paddingHorizontal: 16, paddingVertical: 4 }}>{list.map((c) => { const d = s.t.chore_done[`${c.id}-${today}`], on = !!d && !d.deleted; return <Tick key={c.id} t={c.t} on={on} onPress={() => (can(p.id) ? tickChore(c.id, p.id, today, !on) : say(`Only ${p.name} or a grown-up can tick this`))} right={<Icon n={c.icon} />} />; })}</View> : child ? <Txt w={500}>No chores yet</Txt> : <Btn tone="white" t="Choose chores" onPress={() => setKid(p.id)} />}
+            {list.length && !child ? <Btn t={`Hand the phone to ${p.name}`} onPress={() => router.push(`/kid/${p.id}`)} /> : null}
           </View>); }) : <Txt c={T.sub} style={{ padding: 4 }}>Add a child in Settings to give them chores and stars.</Txt> : null;
   return (
     <View style={{ flex: 1 }}>

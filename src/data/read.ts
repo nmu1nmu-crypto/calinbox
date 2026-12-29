@@ -4,7 +4,7 @@ import { merge, promptFor, readJson, type AiEvent } from '../core/merge';
 import type { Draft, InboxItem } from '../core/types';
 import { aiStatus, ask, pdfText, recognizeText } from '../platform/reader';
 import { keep } from '../platform/files';
-import { addItems, get, getLive, people, say, setLive, stamp, uid } from './store';
+import { addItems, get, getLive, people, say, set, setLive, stamp, uid } from './store';
 
 export interface Shared { text?: string; image?: string; pdf?: string; src: string; from?: string }
 
@@ -21,6 +21,8 @@ export const readShared = async (x: Shared): Promise<number> => {
   const src = x.src + (x.from?.trim() ? ', ' + x.from.trim() : '');
   const ctx: Ctx = { today, people: people(s), me: s.me, hints: s.hints, src: x.from?.trim() };
   const image = x.image ? await keep(x.image).catch(() => undefined) : undefined;
+  // The free plan counts what is read, not what is found.
+  const month = today.slice(0, 7); set((y) => ({ reads: { month, n: (y.reads.month === month ? y.reads.n : 0) + 1 } }));
   setLive({ reading: true });
   let text = x.text?.trim() || '', drafts: Draft[] = [], usedAi = false;
   try {
@@ -45,6 +47,6 @@ export const announce = (n: number) => say(n === 0 ? 'No date found. Add the det
 
 export const typed = (): string => {
   const s = get(), id = uid(), me = s.t.people[s.me], child = people(s).filter((p) => p.kind === 'child');
-  addItems([{ ...blank(getLive().today), kid: child.length === 1 ? child[0].id : 'all', who: me?.id || '', id, src: 'Typed in', text: '', at: stamp(), reader: 'typed' }]);
+  addItems([{ ...blank(getLive().today), kid: child.length === 1 ? child[0].id : 'all', who: me?.kind === 'adult' ? me.id : '', id, src: 'Typed in', text: '', at: stamp(), reader: 'typed' }]);
   return id;
 };

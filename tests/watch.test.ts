@@ -9,7 +9,7 @@ const D = '2027-01-12', begin = () => { set(sample(D)); setLive({ today: D }); r
 
 it('sends the watch exactly the fields it can read', () => {
   const plan = begin(), swift = readFileSync('targets/watch/Plan.swift', 'utf8'), fields = (name: string) => [...swift.split(`struct ${name}:`)[1].split('\n  }')[0].matchAll(/^ {4}var (\w+): \w+$/gm)].map((m) => m[1]).sort();
-  expect(Object.keys(plan.items[0]).sort()).toEqual(fields('Item')); expect(Object.keys(plan.pack[0]).sort()).toEqual(fields('Pack'));
+  expect(Object.keys(plan.items[0]).sort()).toEqual(fields('Item')); expect(Object.keys(plan.pack[0]).sort()).toEqual(fields('Pack')); expect(Object.keys(plan.asks[0]).sort()).toEqual(fields('Ask'));
   expect(readFileSync('targets/watch-widget/Plan.swift', 'utf8')).toBe(swift);
 });
 it('takes a lift from the watch once, and never from someone else', () => {
@@ -18,6 +18,11 @@ it('takes a lift from the watch once, and never from someone else', () => {
   const now = watchPlan(get(), D, 8).items.find((x) => x.id === open.id && x.day === open.day)!; expect([now.open, now.driver]).toEqual([false, 'You']);
   set({ me: 'sarah' }); applyTap({ do: 'take', id: open.id, day: open.day });
   expect(occ(get(), D, D).find((e) => e.id === open.id)!.who).toBe('mark');
+});
+it('answers a question from the watch', () => {
+  const ask = begin().asks[0]; expect(ask).toMatchObject({ title: 'Can you take Leo?', note: 'Swimming', from: 'Sarah' }); expect(ask.when).toMatch(/^Today, /);
+  applyTap({ do: 'answer', id: ask.id, on: '1' }); expect(get().t.asks.q1.state).toBe('yes'); expect(occ(get(), D, D).find((e) => e.id === 'swim')!.who).toBe('mark'); expect(watchPlan(get(), D, 8).asks).toEqual([]);
+  begin(); applyTap({ do: 'answer', id: ask.id, on: '0' }); expect(get().t.asks.q1.state).toBe('no'); expect(occ(get(), D, D).find((e) => e.id === 'swim')!.who).toBe('');
 });
 it('ticks a thing to pack, and a repeated tap changes nothing', () => {
   const x = begin().pack.find((p) => !p.on)!, tap = { do: 'tick', id: x.event, day: x.day, title: x.title, on: '1' };

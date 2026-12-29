@@ -35,10 +35,11 @@ export default function SignIn() {
         <Btn t={busy ? 'Checking…' : 'Continue'} disabled={busy || code.replace(/\D/g, '').length < 6} onPress={() => run(() => checkCode(email, code), inside)} />
         <View style={{ alignItems: 'center' }}><LinkBtn t="Send a new code" onPress={() => run(() => sendCode(email), () => {})} /></View>
       </> : <>
-        <H1>Joining someone?</H1><Txt c={T.sub}>If your partner already uses the app, type the invite they sent you. Otherwise start a new family.</Txt>
+        <H1>Joining someone?</H1><Txt c={T.sub}>If someone in your family already uses the app, type the invite they sent you. Otherwise start a new family.</Txt>
         <Field label="Invite code"><Input style={{ backgroundColor: '#fff', fontSize: 20, letterSpacing: 3 }} value={inv} onChangeText={setInv} autoCapitalize="characters" autoComplete="off" maxLength={14} /></Field>
         {bad ? <Warn box t={bad} /> : null}<View style={{ flex: 1 }} />
         <Btn t={busy ? 'Joining…' : 'Join family'} disabled={busy || inv.replace(/[^a-z0-9]/gi, '').length !== 10} onPress={() => run(() => join(inv), async () => { await start(); router.replace('/'); })} />
+        <Txt s={14} c={T.sub}>You need to be 18 or over to start a family.</Txt>
         <Btn tone="white" t="Start a new family" onPress={() => { set({ ...fresh(), mode: 'phone' }); router.replace('/family'); }} />
       </>}
     </Page>

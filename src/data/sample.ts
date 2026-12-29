@@ -41,6 +41,8 @@ export const sample = (today: string): State => {
   const done = (c: string, p: string, date: string) => { const id = c + '-' + date; T.chore_done[id] = { ...u, id, choreId: c, personId: p, date }; };
   for (let k = 1; k <= 4; k++) { done('c0', 'leo', d(-k)); done('c2', 'leo', d(-k)); done('c3', 'leo', d(-k)); done('c4', 'mia', d(-k)); done('c5', 'mia', d(-k)); done('c6', 'mia', d(-k)); if (k < 4) done('c7', 'mia', d(-k)); }
   done('c0', 'leo', today); done('c2', 'leo', today); done('c4', 'mia', today); done('c7', 'mia', today);
+  // Newest first on Today: a question waiting for an answer.
+  T.asks = { q1: { ...u, id: 'q1', eventId: 'swim', day: today, leg: 'who', from: 'sarah', to: 'mark', state: 'open', at: new Date(Date.now() - 3e6).toISOString() } };
   T.activity = {
     a1: { ...u, id: 'a1', personId: 'sarah', t: 'Sarah moved the dentist to 3:45pm', d: `${dayName(d(1))}, was 3:15pm`, at: new Date(Date.now() - 54e5).toISOString() },
     a2: { ...u, id: 'a2', personId: 'leo', t: 'Leo fed Biscuit', d: 'One star earned', at: new Date(Date.now() - 9e6).toISOString() },

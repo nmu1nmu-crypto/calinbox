@@ -30,6 +30,17 @@ struct Plan: Codable {
     var color: String
     var id: String { event + day + title }
   }
+  /// Someone in the family wants to know if you can take a child.
+  struct Ask: Codable, Identifiable, Hashable {
+    var id: String
+    var title: String
+    var note: String
+    var when: String
+    var from: String
+    var color: String
+  }
+  /// Missing from plans saved by earlier versions, so it has to be optional.
+  var asks: [Ask]? = nil
   var items: [Item] = []
   var packTitle: String = "Pack tonight"
   var pack: [Pack] = []

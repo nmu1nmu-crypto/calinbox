@@ -5,7 +5,7 @@ import type { Row, TableName } from '../core/types';
 import { pushToken } from '../platform/alerts';
 import { saveBytes, wipe } from '../platform/files';
 import { vault } from '../platform/session';
-import { afterChange, flush, fresh, get, getLive, patch, put, rows, set, setLive, type State } from './store';
+import { afterChange, flush, fresh, get, getLive, isKid, patch, put, rows, set, setLive, type State } from './store';
 import { readShared } from './read';
 import { BRAND } from '../brand';
 import { SERVER } from '../server';
@@ -24,9 +24,10 @@ const userId = async () => (await db?.auth.getSession())?.data.session?.user.id 
 /** After signing in: open the family this person already has, if any. */
 export const openFamily = async (): Promise<boolean> => {
   const u = await userId(); if (!u) return false;
-  const { data } = await db!.from('families').select('id, mail_name').maybeSingle();
+  const { data } = await db!.from('families').select('id, mail_name, paid_until').maybeSingle();
   if (!data) return false;
   if (get().familyId !== data.id) set({ ...fresh(), mode: 'account', familyId: data.id, mailName: data.mail_name });
+  set({ paidUntil: data.paid_until || '' });
   await sync();
   const me = rows(get(), 'people').find((p) => p.userId === u);
   set({ me: me?.id || get().me, onboarded: !!me && get().settings.ai !== null }); return !!me;
@@ -41,8 +42,11 @@ export const startFamily = async (): Promise<string> => {
   set({ mode: 'account', familyId: data.id, mailName: data.mail_name, dirty });
   patch('people', s.me, { userId: u }); await sync(); return '';
 };
-export const invite = async (person: string): Promise<{ code?: string; error?: string }> => { await sync(); const { data, error } = await db!.rpc('create_invite', { person }); return error ? { error: friendly(error.message) } : { code: data as string }; };
+/** `oldEnough` is a grown-up saying that a child is 13 or over. */
+export const invite = async (person: string, oldEnough = false): Promise<{ code?: string; error?: string }> => { await sync(); const { data, error } = await db!.rpc('create_invite', { person, old_enough: oldEnough }); return error ? { error: friendly(error.message) } : { code: data as string }; };
 export const join = async (code: string): Promise<string> => { const { error } = await db!.rpc('join_family', { code }); if (error) return /already/.test(error.message) ? 'You’re already in a family. Delete that account first.' : 'That invite isn’t right or has run out. Ask for a new one.'; await openFamily(); return ''; };
+/** Takes away a child's own sign-in. Their place in the plan stays. */
+export const endChildSignIn = async (person: string): Promise<string> => { const { error } = await db!.rpc('end_child_sign_in', { person }); if (error) return friendly(error.message); await sync(); return ''; };
 export const sitterLink = async (hours: number, needs: boolean, places: boolean): Promise<{ url?: string; error?: string }> => {
   await sync(); const { data, error } = await db!.rpc('create_sitter_link', { hours, needs, places });
   if (error) return { error: friendly(error.message) };
@@ -65,17 +69,37 @@ export const signOut = async () => {
 
 // ------------------------------------------------------------------ swapping changes
 let busy = false, again = false;
+/** Set by the screens, which know where to go when this phone's place in the family has ended. */
+let ended: () => void = () => {};
+export const onEnded = (f: () => void) => { ended = f; };
+let looked = 0;
+/** Checks now and then that this person is still in the family, and picks up the paid plan. */
+const stillIn = async (): Promise<boolean> => {
+  if (Date.now() - looked < 60_000) return true;
+  const { data: { session }, error: lost } = await db!.auth.getSession(); if (lost) return true;
+  // A child whose sign-in was ended loses it here too. A grown-up who is signed out keeps their unsent changes.
+  if (!session) { if (!isKid(get())) return true; }
+  else {
+    const { data, error } = await db!.from('families').select('id, paid_until').maybeSingle(); if (error) return true;
+    if (data) { looked = Date.now(); if ((data.paid_until || '') !== get().paidUntil) set({ paidUntil: data.paid_until || '' }); return true; }
+  }
+  await db!.auth.signOut({ scope: 'local' }).catch(() => {}); stop(); wipe(); set(fresh()); await flush(); ended(); return false;
+};
 export const sync = async (): Promise<void> => {
   const s0 = get(); if (!db || s0.mode !== 'account' || !s0.familyId) return;
   if (busy) { again = true; return; }
   busy = true;
   try {
-    const sent = Object.entries(get().dirty); let shared = false, wrote = false;
+    if (!(await stillIn())) return;
+    // The server refuses these from a child, and one refusal would hold back everything else.
+    if (isKid(get())) set((s) => ({ dirty: Object.fromEntries(Object.entries(s.dirty).filter(([k]) => !/^(people|chores):/.test(k))) }));
+    const sent = Object.entries(get().dirty), asks: { id: string; state: string }[] = []; let shared = false, wrote = false;
     for (let i = 0; i < sent.length; i += 100) {
       const part = sent.slice(i, i + 100).map(([k, at]) => { const c = k.indexOf(':'); return { kind: k.slice(0, c) as TableName, id: k.slice(c + 1), at, k }; });
       const body = part.flatMap(({ kind, id, at }) => { const r = get().t[kind][id] as Row | undefined; if (!r) return []; const { updatedAt: _u, deleted, id: _i, ...data } = r as any; return [{ family_id: s0.familyId, kind, id, data: deleted ? {} : data, updated_at: at, deleted: !!deleted }]; });
       if (body.length) { const { error } = await db.from('rows').upsert(body, { onConflict: 'family_id,kind,id' }); if (error) throw error; }
       shared ||= part.some((x) => x.kind === 'events'); wrote ||= part.some((x) => x.kind === 'messages' && !get().t.messages[x.id]?.deleted);
+      asks.push(...part.flatMap((x) => { const a = x.kind === 'asks' ? get().t.asks[x.id] : undefined; return a && !a.deleted ? [{ id: a.id, state: a.state }] : []; }));
       set((s) => { const d = { ...s.dirty }; for (const { k, at } of part) if (d[k] === at) delete d[k]; return { dirty: d }; });
     }
     for (;;) {
@@ -90,6 +114,7 @@ export const sync = async (): Promise<void> => {
       if (data.length < 500) break;
     }
     for (const what of [shared && 'changed', wrote && 'message']) if (what) void db.functions.invoke('notify', { body: { what } }).catch(() => {});
+    if (asks.length) void db.functions.invoke('notify', { body: { what: 'ask', asks } }).catch(() => {});
     setLive({ syncing: 'on' });
     void collectMail();
   } catch { setLive({ syncing: 'offline' }); } finally { busy = false; if (again) { again = false; void sync(); } }
@@ -98,7 +123,7 @@ export const sync = async (): Promise<void> => {
 let collecting = false;
 /** Takes forwarded emails off the server, then reads them here. The first parent's phone to ask gets each one. */
 const collectMail = async () => {
-  if (!db || collecting || !get().settings.ai) return; collecting = true;
+  if (!db || collecting || !get().settings.ai || isKid(get())) return; collecting = true;
   try {
     const { data: waiting } = await db.from('mail').select('id').order('received_at').limit(10);
     for (const { id } of waiting || []) {
@@ -132,8 +157,10 @@ export const start = async () => {
 export const registerPhone = async () => {
   const s = get(); if (!db || s.mode !== 'account') return;
   const token = await pushToken(), u = await userId();
-  if (token && u) { const { error } = await db.from('devices').upsert({ token, user_id: u, family_id: s.familyId, want_changes: s.settings.alerts.changes, want_messages: s.settings.alerts.messages, want_new: s.settings.alerts.fresh }); if (error) console.warn('Alerts not registered', error.message); }
+  if (token && u) { const { error } = await db.from('devices').upsert({ token, user_id: u, family_id: s.familyId, want_changes: s.settings.alerts.changes, want_messages: s.settings.alerts.messages, want_asks: s.settings.alerts.asks, want_new: s.settings.alerts.fresh }); if (error) console.warn('Alerts not registered', error.message); }
 };
+/** Asks the server to look at the shop again, straight after buying. */
+export const checkPaid = async () => { if (!db || get().mode !== 'account') return; await db.functions.invoke('purchases', { body: {} }).catch(() => {}); looked = 0; await sync(); };
 /** Everything we hold, in a file the parent can keep. */
 export const exportAll = () => { const s = get(); return JSON.stringify({ app: BRAND.name, savedOn: getLive().today, family: s.t, waitingToCheck: s.inbox.map(({ image: _i, ...x }) => x), settings: s.settings }, null, 2); };
 export { put };

@@ -17,7 +17,7 @@ export interface Person extends Row {
   name: string;
   /** What the family calls them: Mum, Dad, Grandma. Empty for children and pets. */
   label: string;
-  /** Someone has to take a child or a pet to their plans. Only children have chores, and only adults can be invited. */
+  /** Someone has to take a child or a pet to their plans. Only children have chores. Adults can be invited, and so can children of 13 or over. */
   kind: 'adult' | 'child' | 'pet';
   pet?: Pet;
   color: string;
@@ -71,12 +71,15 @@ export interface Chore extends Row { personId: ID; t: string; icon: IconName; or
 export interface ChoreDone extends Row { choreId: ID; personId: ID; date: string }
 export interface Activity extends Row { personId: ID; t: string; d: string; at: string }
 
+/** "Can you take them?" One question to one grown-up about one way of one lift. */
+export interface Ask extends Row { eventId: ID; day: string; leg: 'who' | 'back'; from: ID; to: ID; state: 'open' | 'yes' | 'no'; at: string }
+
 export interface Tables {
   people: Person; events: CalEvent; messages: Message; shopping: ShopItem;
-  meals: Meal; chores: Chore; chore_done: ChoreDone; activity: Activity;
+  meals: Meal; chores: Chore; chore_done: ChoreDone; activity: Activity; asks: Ask;
 }
 export type TableName = keyof Tables;
-export const TABLES: TableName[] = ['people', 'events', 'messages', 'shopping', 'meals', 'chores', 'chore_done', 'activity'];
+export const TABLES: TableName[] = ['people', 'events', 'messages', 'shopping', 'meals', 'chores', 'chore_done', 'activity', 'asks'];
 
 /** What the reader found in one message. */
 export interface Draft {

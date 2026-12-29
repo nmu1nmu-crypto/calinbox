@@ -34,7 +34,7 @@ struct Pages: View {
     .onChange(of: link.plan.pack.isEmpty) { _, empty in if empty && page == 2 { page = 0 } }
   }
 
-  private var title: String { page == 0 ? "Next up" : page == 1 ? "Today" : link.plan.packTitle }
+  private var title: String { page == 0 ? (link.plan.asks?.isEmpty == false ? "Can you help?" : "Next up") : page == 1 ? "Today" : link.plan.packTitle }
 }
 
 struct NextPage: View {
@@ -42,7 +42,9 @@ struct NextPage: View {
   let now: Date
 
   var body: some View {
-    if let item = link.plan.next(after: now) {
+    if let ask = link.plan.asks?.first {
+      AskCard(ask: ask)
+    } else if let item = link.plan.next(after: now) {
       VStack(spacing: 7) {
         VStack(alignment: .leading, spacing: 1) {
           Text(item.time).font(.title2.bold()).minimumScaleFactor(0.7)
@@ -79,6 +81,44 @@ struct NextPage: View {
   private func note(_ item: Plan.Item) -> String {
     let when = item.date == Plan.day(now) ? "" : item.date == Plan.day(now.addingTimeInterval(86400)) ? "Tomorrow" : item.start.formatted(.dateTime.weekday(.wide))
     return [when, item.place.isEmpty ? item.kid : item.place].filter { !$0.isEmpty }.joined(separator: ", ")
+  }
+}
+
+/// Comes before the next event, because someone is waiting for the answer.
+struct AskCard: View {
+  @EnvironmentObject var link: Link
+  let ask: Plan.Ask
+
+  var body: some View {
+    VStack(spacing: 7) {
+      VStack(alignment: .leading, spacing: 1) {
+        Text(ask.title).font(.headline).lineLimit(2).minimumScaleFactor(0.8)
+        Spacer(minLength: 2)
+        Text(ask.note).font(.footnote.weight(.semibold)).lineLimit(1)
+        Text(ask.when).font(.footnote.weight(.medium)).lineLimit(1)
+        Text("From \(ask.from)").font(.footnote.weight(.medium)).lineLimit(1)
+      }
+      .foregroundStyle(Color.ink)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+      .padding(.horizontal, 12)
+      .padding(.vertical, 9)
+      .background(Color(hex: ask.color), in: RoundedRectangle(cornerRadius: 14))
+      .accessibilityElement(children: .combine)
+
+      HStack(spacing: 6) {
+        button("I can’t", Color.card, .white) { link.answer(ask, false) }
+        button("Yes", .white, Color.ink) { link.answer(ask, true) }
+      }
+    }
+  }
+
+  private func button(_ title: String, _ back: Color, _ front: Color, _ act: @escaping () -> Void) -> some View {
+    Button(action: act) {
+      Text(title).font(.body.bold()).lineLimit(1).minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(front)
+        .background(back, in: RoundedRectangle(cornerRadius: 14))
+    }
+    .buttonStyle(.plain)
   }
 }
 

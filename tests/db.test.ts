@@ -5,7 +5,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const db = new PGlite({ extensions: { pgcrypto } });
-const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b', C = '00000000-0000-0000-0000-00000000000c';
+const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b', C = '00000000-0000-0000-0000-00000000000c', K = '00000000-0000-0000-0000-00000000000d';
 let famA = '', famB = '';
 /** Runs one statement as a signed-in person, the way Supabase does. */
 const as = async (user: string | null, sql: string, args: unknown[] = []): Promise<any[]> => db.transaction(async (t) => {
@@ -20,9 +20,10 @@ beforeAll(async () => {
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claims', true)::json->>'sub', '')::uuid $$;
     grant usage on schema public, auth to anon, authenticated; alter default privileges in schema public grant all on tables to anon, authenticated; alter default privileges in schema public grant execute on functions to anon, authenticated;
-    insert into auth.users values ('${A}'), ('${B}'), ('${C}');`);
+    insert into auth.users values ('${A}'), ('${B}'), ('${C}'), ('${K}');`);
   await db.exec(readFileSync('supabase/migrations/20261227150000_init.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261228090000_message_alerts.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261229140000_children_lifts_plans.sql', 'utf8'));
   famA = (await as(A, 'select * from create_family()'))[0].id; famB = (await as(B, 'select * from create_family()'))[0].id;
   await put(A, famA, 'people', 'mark', { name: 'Mark', kind: 'adult', label: 'Dad', color: '#86B8FF', userId: A, photo: 'x/mark.jpg' });
   await put(A, famA, 'people', 'sarah', { name: 'Sarah', kind: 'adult', label: 'Mum', color: '#FF9C86' });
@@ -55,7 +56,51 @@ describe('invites', () => {
     expect((await as(C, `select data->>'userId' u from rows where id = 'sarah'`))[0].u).toBe(C);
     await expect(as(B, 'select join_family($1)', [code])).rejects.toThrow();
   });
-  it('only works for adults without an account', async () => { for (const p of ['leo', 'sarah', 'nobody']) await expect(as(A, 'select create_invite($1)', [p])).rejects.toThrow(/cannot be invited/); });
+  it('needs a grown-up to say a child is old enough', async () => { for (const p of ['leo', 'sarah', 'nobody']) await expect(as(A, 'select create_invite($1)', [p])).rejects.toThrow(/cannot be invited/); });
+});
+describe('an older child', () => {
+  it('joins as a child once a grown-up says they are old enough', async () => {
+    const code = (await as(A, `select create_invite('leo', true) c`))[0].c;
+    expect((await as(K, 'select join_family($1) j', [code]))[0].j.person_id).toBe('leo');
+    expect((await as(K, 'select role from members where user_id = $1', [K]))[0].role).toBe('child');
+  });
+  it('sees the plan, adds to it, chats and ticks chores', async () => {
+    expect((await as(K, `select data->>'title' t from rows where id = 'swim'`))[0].t).toBe('Swimming');
+    for (const k of ['events', 'messages', 'shopping', 'chore_done', 'asks']) await put(K, famA, k, 'kid-' + k, { t: 'x' });
+  });
+  it('cannot change people or chores', async () => {
+    for (const k of ['people', 'chores']) await expect(put(K, famA, k, 'kid-' + k, { t: 'x' })).rejects.toThrow(/row-level security/);
+    await as(K, `update rows set data = '{}' where kind = 'people'`); expect((await as(A, `select data->>'name' n from rows where id = 'leo'`))[0].n).toBe('Leo');
+    await expect(as(K, `update members set role = 'adult'`)).rejects.toThrow(/permission denied/);
+  });
+  it('cannot invite, make sitter links, end a sign-in or read forwarded email', async () => {
+    await put(A, famA, 'people', 'gran', { name: 'Gran', kind: 'adult' });
+    await expect(as(K, `select create_invite('gran')`)).rejects.toThrow(/grown-up/); await expect(as(K, 'select create_sitter_link(1, true, true)')).rejects.toThrow(/no family/);
+    await expect(as(K, `select end_child_sign_in('leo')`)).rejects.toThrow(/grown-up/); expect(await as(K, 'select * from mail')).toHaveLength(0); await as(K, 'delete from mail'); expect(await as(A, 'select * from mail')).toHaveLength(1);
+  });
+  it('a grown-up can end the sign-in, but not another grown-up’s, and another family can’t', async () => {
+    await expect(as(A, `select end_child_sign_in('sarah')`)).rejects.toThrow(/no sign-in/); await expect(as(B, `select end_child_sign_in('leo')`)).rejects.toThrow(/no sign-in/);
+    await as(A, `select end_child_sign_in('leo')`); expect((await db.query('select 1 from auth.users where id = $1', [K])).rows).toHaveLength(0);
+    expect((await as(A, `select data d from rows where id = 'leo'`))[0].d).toMatchObject({ name: 'Leo' }); expect(await as(K, 'select * from rows')).toHaveLength(0);
+    await db.query('insert into auth.users values ($1)', [K]);
+  });
+});
+describe('lift requests', () => {
+  const claim = async (ask: string, who: string) => (await db.query<{ t: string | null }>('select public.claim_ask($1, $2) t', [ask, who])).rows[0].t;
+  it('tells the person asked once, then the person who asked once', async () => {
+    await put(A, famA, 'asks', 'q', { from: 'mark', to: 'sarah', state: 'open' });
+    expect(await claim('q', C)).toBeNull(); expect(await claim('q', B)).toBeNull(); expect(await claim('q', A)).toBe(C); expect(await claim('q', A)).toBeNull();
+    await put(C, famA, 'asks', 'q', { from: 'mark', to: 'sarah', state: 'yes' });
+    expect(await claim('q', C)).toBe(A); expect(await claim('q', C)).toBeNull();
+  });
+  it('stays quiet when nobody has joined as that person', async () => { await put(A, famA, 'asks', 'q2', { from: 'mark', to: 'gran', state: 'open' }); expect(await claim('q2', A)).toBeNull(); });
+  it('can only be claimed by the server', async () => { await expect(as(A, `select claim_ask('q', '${A}')`)).rejects.toThrow(/permission denied/); await expect(as(A, 'select * from ask_alerts')).rejects.toThrow(/permission denied/); });
+});
+describe('paid plans', () => {
+  it('can be seen by the family and changed only by the server', async () => {
+    await expect(as(A, `select set_paid('${famA}', now())`)).rejects.toThrow(/permission denied/); await expect(as(A, 'update families set paid_until = now()')).rejects.toThrow(/permission denied/);
+    await db.query(`select public.set_paid($1, '2099-01-01')`, [famA]); expect(new Date((await as(A, 'select paid_until p from families'))[0].p).getUTCFullYear()).toBe(2099);
+  });
 });
 describe('swapping changes', () => {
   it('keeps the latest change, whichever arrives first', async () => {
@@ -86,7 +131,9 @@ describe('clean-up and leaving', () => {
   it('drops mail after 7 days', async () => { await db.query(`insert into mail (family_id, received_at) values ($1, now() - interval '8 days')`, [famA]); await db.exec('select private.tidy_up()'); expect(await as(A, 'select * from mail')).toHaveLength(1); });
   it('one parent leaving keeps the family, the last one removes everything', async () => {
     await as(C, 'select delete_my_account()'); expect((await as(A, `select data ? 'userId' u from rows where id = 'sarah'`))[0].u).toBe(false);
+    await as(K, 'select join_family($1)', [(await as(A, `select create_invite('leo', true) c`))[0].c]);
     await as(A, 'select delete_my_account()');
+    expect((await db.query('select 1 from auth.users where id = $1', [K])).rows).toHaveLength(0); // no child is left behind
     for (const t of ['rows', 'mail', 'members', 'sitter_links', 'invites']) expect((await db.query(`select 1 from ${t} where family_id = $1`, [famA])).rows).toHaveLength(0);
     expect((await db.query('select 1 from families where id = $1', [famA])).rows).toHaveLength(0); expect((await db.query('select 1 from auth.users where id = $1', [A])).rows).toHaveLength(0);
     expect((await db.query('select 1 from rows where family_id = $1', [famB])).rows.length).toBeGreaterThan(0);

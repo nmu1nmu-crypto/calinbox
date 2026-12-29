@@ -38,8 +38,8 @@ jobs:
           boot() { UDID=$(xcrun simctl list devices available -j | jq -r --arg m "$1" '[.devices[][] | select((.name | startswith($m)) and ($m == "iPhone Duo" or (.name | contains("Duo") | not)))] | last | .udid'); echo "$1 $UDID"; xcrun simctl bootstatus "$UDID" -b; }
           if [[ "$DEVICES" == *Watch* ]]; then
           boot 'Apple Watch'; mkdir shots/Watch; xcrun simctl install "$UDID" "$APP/Watch/CalInboxWatch.app"; wait=45
-          for p in 0 1 2; do
-            PID=$(SIMCTL_CHILD_CALINBOX_PAGE=$p SIMCTL_CHILD_CALINBOX_PLAN="$(node scripts/watch-sample.mjs)" xcrun simctl launch --terminate-running-process "$UDID" app.calinbox.watch | awk '{print $NF}')
+          for p in 0 1 2 ask; do
+            PID=$(SIMCTL_CHILD_CALINBOX_PAGE=${p/ask/0} SIMCTL_CHILD_CALINBOX_PLAN="$(node scripts/watch-sample.mjs $p)" xcrun simctl launch --terminate-running-process "$UDID" app.calinbox.watch | awk '{print $NF}')
             sleep $wait; wait=15; ps -p "$PID" > /dev/null && echo "Watch page $p is running" || { echo "Watch page $p stopped by itself"; bad=1; }
             xcrun simctl io "$UDID" screenshot "shots/Watch/watch-$p.png"
           done

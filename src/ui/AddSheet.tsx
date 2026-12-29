@@ -3,7 +3,8 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { announce, readShared, typed } from '../data/read';
-import { say, useLive, useStore } from '../data/store';
+import { canRead, full } from '../data/plan';
+import { getLive, say, useLive, useStore } from '../data/store';
 import { pickPicture } from '../platform/avatar';
 import { canReadPictures } from '../platform/reader';
 import { Btn, Field, Input, Sheet, Small, Tile, Txt } from './kit';
@@ -12,7 +13,7 @@ import { T } from './theme';
 export const AddSheet = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
   const s = useStore(), { reading } = useLive(), [mode, setMode] = useState<'pick' | 'paste' | 'photo'>('pick'), [text, setText] = useState(''), [from, setFrom] = useState('');
   useEffect(() => { if (open) { setMode('pick'); setText(''); setFrom(''); } }, [open]);
-  const need = (f: () => void) => { if (s.settings.ai) f(); else { onClose(); router.push('/consent'); } };
+  const need = (f: () => void) => { if (!canRead(s, getLive().today)) { onClose(); full(s); } else if (s.settings.ai) f(); else { onClose(); router.push('/consent'); } };
   const read = async () => { onClose(); router.navigate('/inbox'); announce(await readShared({ text, from, src: 'Pasted message' })); };
   const photo = async (camera: boolean) => { try { const uri = await pickPicture(camera); if (!uri) return; onClose(); router.navigate('/inbox'); announce(await readShared({ image: uri, src: camera ? 'Photo' : 'Screenshot' })); } catch { say('That picture couldn’t be opened. Try another one.'); } };
   return (

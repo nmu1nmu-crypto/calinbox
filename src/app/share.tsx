@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { BRAND } from '../brand';
 import { announce, readShared } from '../data/read';
-import { say, useStore } from '../data/store';
+import { canRead, full } from '../data/plan';
+import { getLive, say, useStore } from '../data/store';
 import { useShared } from '../platform/incoming';
 import { R, T } from '../ui/theme';
 import { Btn, Field, H1, Input, LinkBtn, Mark, Page, Txt, center, row } from '../ui/kit';
@@ -13,6 +14,7 @@ export default function ShareScreen() {
   const s = useStore(), { items, waiting, failed, clear } = useShared(), [from, setFrom] = useState(''), [busy, setBusy] = useState(false);
   const leave = (to: '/today' | '/inbox' | '/') => { clear(); router.replace(to); };
   const send = async () => {
+    if (!canRead(s, getLive().today)) { full(s); return; }
     setBusy(true); let n = 0;
     try { for (const x of items) n += await readShared({ ...x, from }); announce(n); } catch { say('That couldn’t be read. Try sharing a screenshot.'); }
     leave('/inbox');

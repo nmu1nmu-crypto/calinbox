@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { plus } from '../core/dates';
@@ -26,10 +27,15 @@ export const planAlerts = async () => {
     }
   } catch { /* alerts are a nicety; the plan still works */ }
 };
-/** The address the server uses to say "something changed": Apple's code for this phone. Android needs a Google key first, so it has none yet. */
+/** The address the server uses to say "something changed": Apple's or Google's code for this phone. Android has none until the app is built with Google's file (see README). */
 export const pushToken = async (): Promise<string> => {
-  if (Platform.OS !== 'ios') return '';
-  try { return (await Notifications.getPermissionsAsync()).granted ? 'ios:' + (await Notifications.getDevicePushTokenAsync()).data : ''; } catch (e) { console.warn('This phone could not register for alerts', e); return ''; }
+  if (Platform.OS === 'android' && !Constants.expoConfig?.extra?.googleAlerts) return '';
+  try {
+    if (!(await Notifications.getPermissionsAsync()).granted) return '';
+    // eslint-disable-next-line import/namespace -- it is there, but lint can’t follow the way the package exports it
+    if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('family', { name: 'Family', importance: Notifications.AndroidImportance.HIGH });
+    return `${Platform.OS}:${(await Notifications.getDevicePushTokenAsync()).data}`;
+  } catch (e) { console.warn('This phone could not register for alerts', e); return ''; }
 };
 export const onOpenAlert = (go: (url: string) => void) => {
   const read = (r: Notifications.NotificationResponse | null) => { const u = r?.notification.request.content.data?.url; if (typeof u === 'string' && /^\/(today|inbox|calendar)$/.test(u)) go(u); };

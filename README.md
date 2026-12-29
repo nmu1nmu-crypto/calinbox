@@ -12,7 +12,7 @@ A family calendar that turns school messages, emails and photos into events. A p
 | `src/widgets`, `targets` | Phone widgets, the Apple Watch app and its watch face pieces |
 | `modules/phone-reader` | The phone's own AI, photo text and PDF text (Swift and Kotlin) |
 | `modules/watch-link` | Passes the plan to the watch and brings taps back |
-| `supabase` | Database, family access rules and the three server functions |
+| `supabase` | Database, family access rules and the four server functions |
 
 `ios` and `android` are made by `npx expo prebuild`. Don't edit them by hand.
 
@@ -33,9 +33,11 @@ App builds are started by hand under Actions: "iPhone app" (with iPad and Apple 
 
 - The account emails are in `supabase/templates`, written by `node scripts/emails.mjs`. After changing one, paste it into Supabase under Authentication, Emails. People type the code from the email, so the sign-in ones must keep `{{ .Token }}`.
 - Secrets `INBOUND_USER`, `INBOUND_PASS` and `INBOUND_DOMAIN` for forwarded email. Without them the function refuses everything.
-- Secrets `APNS_KEY` (all the text of the .p8 file), `APNS_KEY_ID` and `APNS_TEAM_ID` for alerts on iPhone and iPad, from a push key made at developer.apple.com. Without them `notify` sends nothing. Android alerts need a Google key and aren't built yet.
+- Secrets `APNS_KEY` (all the text of the .p8 file), `APNS_KEY_ID` and `APNS_TEAM_ID` for alerts on iPhone and iPad, from a push key made at developer.apple.com. Without them iPhones get nothing.
+- Android alerts are written but off. They need a Firebase project with an Android app called `app.calinbox`: put its `google-services.json` beside `app.json` (or its path in `GOOGLE_SERVICES_JSON`) when building, and save the service account's JSON file as the secret `FCM_KEY`.
+- Paid plans are written but off. They need RevenueCat with an entitlement called `family`: build with its public keys in `EXPO_PUBLIC_PAY_IOS` and `EXPO_PUBLIC_PAY_ANDROID`, save its secret key as `PURCHASES_KEY`, and set the same long random text as the secret `PURCHASES_HOOK` and as the Authorization value of its webhook to the `purchases` function. The free limit (`src/pay.ts`) starts only when the keys are set. The privacy page must name RevenueCat before then.
 - `notify` and `inbound-email` share `_shared/push.ts`, so deploy both after changing it.
-- `inbound-email` and `tidy-files` run without a signed-in user (`verify_jwt` off). The first checks its own password, and the second takes no input.
+- `inbound-email`, `purchases` and `tidy-files` have `verify_jwt` off. The first two check who is calling themselves, and the last takes no input.
 
 ## Website
 

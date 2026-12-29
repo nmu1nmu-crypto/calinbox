@@ -22,6 +22,12 @@ final class Link: NSObject, ObservableObject, WCSessionDelegate {
     send(["do": "take", "id": item.id, "day": item.day])
   }
 
+  func answer(_ ask: Plan.Ask, _ yes: Bool) {
+    plan.asks?.removeAll { $0.id == ask.id }
+    keep()
+    send(["do": "answer", "id": ask.id, "on": yes ? "1" : "0"])
+  }
+
   func tick(_ thing: Plan.Pack) {
     guard let k = plan.pack.firstIndex(where: { $0.id == thing.id }) else { return }
     plan.pack[k].on.toggle()

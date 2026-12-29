@@ -4,9 +4,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Occ, Override, Who } from '../core/types';
 import { clock, dayShort, when } from '../core/dates';
 import { expand } from '../core/recur';
-import { adults, changeOcc, deleteOcc, first, label, log, put, rows, say, setDriver, stamp, tickNeed, uid, useStore } from '../data/store';
+import { adults, askLift, askable, asksFor, changeOcc, deleteOcc, first, isKid, label, log, put, rows, say, setDriver, stamp, tickNeed, uid, useStore } from '../data/store';
 import { R, T, pale } from './theme';
-import { Back, Btn, Card, Face, Field, H1, H2, Icon, IconBtn, Input, LinkBtn, Page, PickWho, Sheet, Tap, Tick, Txt, colorOf, row } from './kit';
+import { Back, Btn, Card, Face, Field, H1, H2, Icon, IconBtn, Input, LinkBtn, Page, PickWho, Sheet, Small, Tap, Tick, Txt, colorOf, row } from './kit';
+import { AskCard } from './AskCard';
 import { DateField } from './DateField';
 import { REPEATS } from './ReviewForm';
 
@@ -19,6 +20,7 @@ export function EventView({ id, day, onClose: leave, panel }: { id: string; day:
   if (!o) return <Page><H1>This event was removed</H1><Btn t="Back" onPress={leave} /></Page>;
   const kid = s.t.people[o.kid], c = kid ? pale(kid.color) : T.everyone, many = o.repeat !== 'none', chat = rows(s, 'messages').filter((m) => m.eventId === id && m.day === o.day).sort((a, b) => a.at.localeCompare(b.at));
   const lifts = (!!kid && kid.kind !== 'adult') || !!o.who;
+  const child = isKid(s), helpers = askable(s), asked = (['who', 'back'] as const).flatMap((l) => (o[l] ? [] : asksFor(s, o, l).filter((a) => a.state !== 'yes')));
   const send = () => { const t = msg.trim(); if (!t) return; put('messages', [{ id: uid(), eventId: id, day: o.day, personId: s.me, t, at: stamp() }]); setMsg(''); };
   const save = (every: boolean) => {
     if (!edit) return; const before = s.t.events[id], p = { ...edit }; if (every) delete p.date;
@@ -40,14 +42,18 @@ export function EventView({ id, day, onClose: leave, panel }: { id: string; day:
         </View>
         <View style={{ paddingHorizontal: 18, gap: 14 }}>
           {lifts ? <View style={[row, { gap: 10 }]}>{lift('who', 'Taking')}{lift('back', 'Bringing back')}</View> : null}
+          {asked.filter((a) => a.to === s.me && a.state === 'open').map((a) => <AskCard key={a.id} a={a} o={o} />)}
+          {asked.filter((a) => a.to !== s.me || a.state === 'no').map((a) => <View key={a.id} style={[row, { gap: 10 }]}><Face id={a.to} s={30} /><Txt s={15} w={500} style={{ flex: 1 }}>{a.state === 'no' ? `${label(s, a.to)} can’t ${a.leg === 'who' ? 'take' : 'collect'} them` : `Waiting for ${label(s, a.to)} to say if they can ${a.leg === 'who' ? 'take' : 'collect'} them`}</Txt></View>)}
           {o.needs.length ? <><H2>Bring</H2><Card style={{ paddingVertical: 6 }}>{o.needs.map((n) => <Tick key={n.t} t={n.t} on={n.on} onPress={() => tickNeed(o, n.t)} />)}</Card></> : null}
           <H2>Chat about this</H2>
           {chat.length ? chat.map((m) => { const mine = m.personId === s.me; return <View key={m.id} accessible accessibilityLabel={`${first(s, m.personId)}: ${m.t}`} style={{ flexDirection: mine ? 'row-reverse' : 'row', alignItems: 'flex-end', gap: 8 }}><Face id={m.personId} s={34} /><View style={{ maxWidth: '78%', borderRadius: R, backgroundColor: pale(colorOf(s.t.people, m.personId)), paddingVertical: 10, paddingHorizontal: 15 }}><Txt>{m.t}</Txt></View></View>; }) : <Txt c={T.sub}>Sort out who’s doing what here, so it stays with the event.</Txt>}
         </View>
       </Page>
-      <Sheet open={!!leg} onClose={() => setLeg('')} title={leg === 'back' ? 'Who’s bringing them back?' : 'Who’s taking them?'}>
-        <PickWho ids={[...adults(s).map((p) => p.id), 'car'] as Who[]} value={leg ? o[leg] : ''} onChange={(w) => { if (leg) setDriver(o, leg, w); setLeg(''); }} />
-        {leg && o[leg] ? <LinkBtn t="Nobody yet" onPress={() => { setDriver(o, leg, ''); setLeg(''); }} /> : null}
+      <Sheet open={!!leg} onClose={() => setLeg('')} title={child ? 'Who would you like to ask?' : leg === 'back' ? 'Who’s bringing them back?' : 'Who’s taking them?'}>
+        {child ? null : <PickWho ids={[...adults(s).map((p) => p.id), 'car'] as Who[]} value={leg ? o[leg] : ''} onChange={(w) => { if (leg) setDriver(o, leg, w); setLeg(''); }} />}
+        {helpers.length && leg && !o[leg] ? <>{child ? null : <Txt s={15} c={T.sub}>Not sure they’re free? Ask, and they can answer yes or no.</Txt>}<View style={[row, { gap: 8, flexWrap: 'wrap' }]}>{helpers.map((p) => <Small key={p.id} tone="fog" icon="chat" t={`Ask ${label(s, p.id)}`} onPress={() => { askLift(o, leg, p.id); setLeg(''); }} />)}</View></> : null}
+        {child && !helpers.length ? <Txt c={T.sub}>None of the grown-ups have joined yet.</Txt> : null}{child && leg && o[leg] ? <Txt>{label(s, o[leg])} is already down for this. Send a message below if it needs to change.</Txt> : null}
+        {!child && leg && o[leg] ? <LinkBtn t="Nobody yet" onPress={() => { setDriver(o, leg, ''); setLeg(''); }} /> : null}
       </Sheet>
       <Sheet open={!!edit} onClose={() => { setEdit(null); setAsk(''); }} title={ask === 'delete' ? 'Remove which dates?' : ask === 'save' ? 'Change which dates?' : 'Edit event'}>
         {edit && ask ? <>
