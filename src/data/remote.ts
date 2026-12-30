@@ -138,6 +138,8 @@ const collectMail = async () => {
   } catch { /* next time */ } finally { collecting = false; }
 };
 
+let onOpened = () => {};
+export const whenOpened = (f: () => void) => { onOpened = f; };
 let channel: ReturnType<SupabaseClient['channel']> | null = null, wait: ReturnType<typeof setTimeout> | undefined;
 const soon = () => { clearTimeout(wait); wait = setTimeout(() => void sync(), 600); };
 export const stop = () => { if (channel && db) void db.removeChannel(channel); channel = null; clearTimeout(wait); afterChange.delete(soon); };
@@ -145,6 +147,8 @@ export const start = async () => {
   if (!db) return;
   // Someone who signed in and then set up a new family: the plan moves into the account once they've finished, or next time they're online.
   if (get().mode === 'phone' && get().onboarded && get().me && (await userId())) await startFamily().catch(() => '');
+  // Signed in, but still in the sample family or halfway through setting up, when the family was made on another device: open the real one.
+  if (get().mode !== 'account' && !(get().mode === 'phone' && get().onboarded) && (await userId())) { const was = get().mode; await openFamily().catch(() => false); if (get().mode !== was) onOpened(); }
   const s = get(); if (s.mode !== 'account') return;
   stop(); afterChange.add(soon);
   channel = db.channel('family').on('postgres_changes', { event: '*', schema: 'public', table: 'rows', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mail', filter: `family_id=eq.${s.familyId}` }, soon)
@@ -152,6 +156,13 @@ export const start = async () => {
     .on('system', {}, soon).subscribe((status) => { if (status === 'SUBSCRIBED') soon(); });
   await sync();
   await registerPhone();
+};
+/** Sends one alert to this device only, so its owner can see that alerts arrive. */
+export const testAlert = async (): Promise<string> => {
+  const token = await pushToken(); if (!token || !db || get().mode !== 'account') return 'This device isn’t set up for alerts yet.';
+  await registerPhone();
+  const { data, error } = await db.functions.invoke('notify', { body: { what: 'test', token } });
+  return error || data !== 'sent' ? 'The alert couldn’t be sent. Please try again.' : '';
 };
 /** Tells the server how to reach this phone, and which alerts it wants. */
 export const registerPhone = async () => {

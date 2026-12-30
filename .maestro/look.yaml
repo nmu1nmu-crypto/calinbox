@@ -18,7 +18,7 @@ appId: app.calinbox
 - takeScreenshot: 5-household
 - tapOn: "Today"
 - tapOn: "Settings"
-- extendedWaitUntil: { visible: "This is a made-up family.*", timeout: 20000 }
+- extendedWaitUntil: { visible: "This is a made-up family, so.*", timeout: 20000 }
 - takeScreenshot: 6-settings
 - stopApp
 - launchApp: { clearState: false }

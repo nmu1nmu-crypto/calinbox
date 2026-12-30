@@ -19,7 +19,15 @@ Deno.serve(async (req) => {
   if (!user) return new Response('no', { status: 401, headers: cors });
   const { data: me } = await db.from('members').select('family_id').eq('user_id', user.id).maybeSingle();
   if (!me) return ok();
-  const { what, asks } = await req.json().catch(() => ({ what: '', asks: [] }));
+  const { what, asks, token: phone } = await req.json().catch(() => ({ what: '', asks: [] }));
+
+  if (what === 'test') {
+    // Someone checking that alerts reach the device in their hand. It can only go to a device of their own.
+    const { data: own } = await db.from('devices').select('token').eq('user_id', user.id).eq('token', String(phone || ''));
+    if (!own?.length) return ok();
+    await send(own, { title: 'CalInbox test alert', body: 'Alerts work on this device.', url: '/today' });
+    return new Response('sent', { headers: cors });
+  }
 
   if (what === 'ask') {
     // Lift questions go only to the person they are for. Each question and each answer sends one alert.

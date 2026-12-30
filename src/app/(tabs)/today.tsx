@@ -6,7 +6,7 @@ import { columns, lanes } from '../../core/layout';
 import { liftsToSort } from '../../core/clash';
 import { onDay } from '../../core/recur';
 import { askLift, askable, asksForMe, isKid, label, occ, packFor, people, rows, say, set, setDriver, setLive, stamp, tickNeed, useLive, useStore } from '../../data/store';
-import { registerPhone } from '../../data/remote';
+import { deleteEverything, registerPhone } from '../../data/remote';
 import { allowAlerts } from '../../platform/alerts';
 import { R, T, pale } from '../../ui/theme';
 import { openEvent } from '../../ui/open';
@@ -18,6 +18,11 @@ const AlertCard = ({ state }: { state: 'ask' | 'off' }) => {
   const on = async () => { if (state === 'off') { void Linking.openSettings(); return; } const yes = await allowAlerts(); setLive({ alerts: yes ? 'on' : 'off' }); if (yes) { say('Alerts are on'); void registerPhone(); } };
   return <View role="article" style={{ marginHorizontal: 16, borderRadius: R, backgroundColor: T.tint, padding: 16, gap: 12 }}><View><H2>Alerts are off on this device</H2><Txt s={15}>{state === 'off' ? 'You won’t hear when a plan changes or someone asks you for a lift. Turn on notifications in your phone’s settings.' : 'Turn them on to hear when a plan changes or someone asks you for a lift.'}</Txt></View><View style={[row, { gap: 8 }]}><Small tone="white" t="Not now" onPress={() => set({ noAlerts: true })} style={{ flex: 1 }} /><Small t={state === 'off' ? 'Open settings' : 'Turn on'} onPress={() => void on()} style={{ flex: 1 }} /></View></View>;
 };
+
+/** People have mistaken the sample for their own plan, so it says what it is on the first screen. */
+const SampleCard = () => (
+  <View role="article" style={{ marginHorizontal: 16, borderRadius: R, backgroundColor: T.fog, padding: 16, gap: 12 }}><View><H2>This is a made-up family</H2><Txt s={15}>Have a look around. Sign in or set up your own family to see your real plan.</Txt></View><Small t="Use my own family" onPress={() => void deleteEverything().then(() => { router.dismissAll?.(); router.replace('/welcome'); })} /></View>
+);
 
 export default function Today() {
   const s = useStore(), { today, alerts } = useLive(), win = useWindowDimensions().width, wide = win >= 900, [w, setW] = useState(0), [news, setNews] = useState(false);
@@ -42,6 +47,7 @@ export default function Today() {
           <H1 style={{ paddingTop: 4, paddingRight: 20 }}>{brief}</H1>
         </View>
         <View style={wide ? { flexDirection: 'row', gap: 8, alignItems: 'flex-start' } : { gap: 14 }}><View style={wide ? { flex: 3, gap: 14 } : { gap: 14 }}>
+        {s.mode === 'sample' ? <SampleCard /> : null}
         {asked.length ? <View style={{ paddingHorizontal: 16, gap: 10 }}>{asked.map(({ a, o }) => <AskCard key={a.id} a={a} o={o} onOpen={() => openEvent(o)} />)}</View> : null}
         {alerts !== 'on' && s.mode === 'account' && !s.noAlerts ? <AlertCard state={alerts} /> : null}
         {whole.length ? <View style={{ paddingHorizontal: 16, gap: 6 }}>{whole.map((e) => <EventRow key={e.key} e={e} onPress={() => openEvent(e)} />)}</View> : null}

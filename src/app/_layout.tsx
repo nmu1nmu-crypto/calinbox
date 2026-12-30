@@ -12,7 +12,7 @@ import { AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { localToday } from '../core/dates';
 import { afterChange, flush, get, getLive, load, onDropFile, say, setLive, useLive } from '../data/store';
-import { onEnded, openFamily, start, sync } from '../data/remote';
+import { onEnded, openFamily, start, sync, whenOpened } from '../data/remote';
 import { drop } from '../platform/files';
 import { alertState, onOpenAlert, planAlerts } from '../platform/alerts';
 import { readBusy, syncCalendar } from '../platform/calendar';
@@ -26,6 +26,8 @@ import { Toast } from '../ui/Toast';
 void SplashScreen.preventAutoHideAsync();
 onDropFile(drop);
 onEnded(() => { router.dismissAll?.(); router.replace('/welcome'); say('Your place in this family has ended, so its plan was removed from this phone.'); });
+
+whenOpened(() => { router.dismissAll?.(); router.replace('/'); });
 
 let later: ReturnType<typeof setTimeout> | undefined;
 const follow = () => { clearTimeout(later); later = setTimeout(() => { void syncCalendar(); void planAlerts(); updateWidgets(); toWatch(); }, 1500); };
