@@ -7,8 +7,9 @@ const url = Deno.env.get('SUPABASE_URL')!, db = createClient(url, Deno.env.get('
 const keys = keysFrom((n) => Deno.env.get(n));
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info' };
 const send = async (phones: { token: string }[] | null, alert: Alert) => {
-  const gone = await push((phones || []).map((p) => p.token), alert, keys);
+  const reached: string[] = [], gone = await push((phones || []).map((p) => p.token), alert, keys, fetch, reached);
   if (gone.length) await db.from('devices').delete().in('token', gone);
+  return reached.length;
 };
 
 Deno.serve(async (req) => {
@@ -25,8 +26,8 @@ Deno.serve(async (req) => {
     // Someone checking that alerts reach the device in their hand. It can only go to a device of their own.
     const { data: own } = await db.from('devices').select('token').eq('user_id', user.id).eq('token', String(phone || ''));
     if (!own?.length) return ok();
-    await send(own, { title: 'CalInbox test alert', body: 'Alerts work on this device.', url: '/today' });
-    return new Response('sent', { headers: cors });
+    const n = await send(own, { title: 'CalInbox test alert', body: 'Alerts work on this device.', url: '/today' });
+    return new Response(n ? 'sent' : 'refused', { headers: cors });
   }
 
   if (what === 'private') {

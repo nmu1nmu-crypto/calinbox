@@ -16,7 +16,7 @@ export const sign = async (k: Keys, now = Date.now()) => {
 };
 let last = { jwt: '', at: 0 };
 
-const toApple = async (ours: string[], a: Alert, k: Keys, send: typeof fetch): Promise<string[]> => {
+const toApple = async (ours: string[], a: Alert, k: Keys, send: typeof fetch, reached: string[]): Promise<string[]> => {
   if (!k.key || !k.id || !k.team) { console.error('iPhone alerts are off: the Apple key is not set.'); return []; }
   if (Date.now() - last.at > 40 * 60_000) last = { jwt: await sign(k), at: Date.now() };
   return Promise.all(ours.map(async (t) => {
@@ -27,7 +27,7 @@ const toApple = async (ours: string[], a: Alert, k: Keys, send: typeof fetch): P
         // "content-available" lets the app fetch the change, so the watch and widgets have it too. The app reads the page to open from "body".
         body: JSON.stringify({ aps: { alert: { title: a.title, body: a.body }, 'content-available': 1 }, body: { url: a.url } }),
       });
-      if (r.ok) return '';
+      if (r.ok) { reached.push(t); return ''; }
       const why = (await r.json().catch(() => null))?.reason || r.status;
       if (r.status === 410 || why === 'BadDeviceToken') return t;
       console.error('Apple refused an alert:', why);
@@ -44,7 +44,7 @@ export const signGoogle = async (g: Account, now = Date.now()) => {
   return `${head}.${b64(new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(head))))}`;
 };
 let pass = { token: '', until: 0 };
-const toGoogle = async (ours: string[], a: Alert, k: Keys, send: typeof fetch): Promise<string[]> => {
+const toGoogle = async (ours: string[], a: Alert, k: Keys, send: typeof fetch, reached: string[]): Promise<string[]> => {
   if (!k.google) { console.error('Android alerts are off: the Google key is not set.'); return []; }
   let g: Account; try { g = JSON.parse(k.google); } catch { console.error('The Google key is not the whole JSON file.'); return []; }
   try {
@@ -58,7 +58,7 @@ const toGoogle = async (ours: string[], a: Alert, k: Keys, send: typeof fetch): 
     try {
       // Sent as data, so the app shows it itself with its own icon and knows which page to open.
       const r = await send(`https://fcm.googleapis.com/v1/projects/${g.project_id}/messages:send`, { method: 'POST', headers: { authorization: `Bearer ${pass.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ message: { token: t.slice(8), android: { priority: 'HIGH', ttl: '86400s' }, data: { title: a.title, message: a.body, channelId: 'family', body: JSON.stringify({ url: a.url }) } } }) });
-      if (r.ok) return '';
+      if (r.ok) { reached.push(t); return ''; }
       const why = (await r.json().catch(() => null))?.error, code = why?.details?.find((d: { errorCode?: string }) => d.errorCode)?.errorCode || why?.status || r.status;
       if (code === 'UNREGISTERED') return t;
       console.error('Google refused an alert:', code);
@@ -67,9 +67,9 @@ const toGoogle = async (ours: string[], a: Alert, k: Keys, send: typeof fetch): 
   }));
 };
 
-/** Returns the phones that no longer have the app, so they can be forgotten. */
-export const push = async (phones: string[], a: Alert, k: Keys, send: typeof fetch = fetch): Promise<string[]> => {
+/** Returns the phones that no longer have the app, so they can be forgotten. `reached` collects the ones Apple or Google accepted. */
+export const push = async (phones: string[], a: Alert, k: Keys, send: typeof fetch = fetch, reached: string[] = []): Promise<string[]> => {
   const apple = phones.filter((t) => /^ios:[0-9a-f]{64,200}$/i.test(t)), google = phones.filter((t) => /^android:[\w:-]{20,4096}$/.test(t));
-  const gone = await Promise.all([apple.length ? toApple(apple, a, k, send) : [], google.length ? toGoogle(google, a, k, send) : []]);
+  const gone = await Promise.all([apple.length ? toApple(apple, a, k, send, reached) : [], google.length ? toGoogle(google, a, k, send, reached) : []]);
   return gone.flat().filter(Boolean);
 };
