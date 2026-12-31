@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -49,8 +50,8 @@ export function EventView({ id, day, onClose: leave, panel }: { id: string; day:
           {asked.filter((a) => a.to === s.me && a.state === 'open').map((a) => <AskCard key={a.id} a={a} o={o} />)}
           {asked.filter((a) => a.to !== s.me || a.state === 'no').map((a) => <View key={a.id} style={[row, { gap: 10 }]}><Face id={a.to} s={30} /><Txt s={15} w={500} style={{ flex: 1 }}>{a.state === 'no' ? `${label(s, a.to)} can’t ${a.leg === 'who' ? 'take' : 'collect'} them` : `Waiting for ${label(s, a.to)} to say if they can ${a.leg === 'who' ? 'take' : 'collect'} them`}</Txt></View>)}
           {o.needs.length ? <><H2>Bring</H2><Card style={{ paddingVertical: 6 }}>{o.needs.map((n) => <Tick key={n.t} t={n.t} on={n.on} onPress={() => tickNeed(o, n.t)} />)}</Card></> : null}
-          <H2>Chat about this</H2>
-          {chat.length ? chat.map((m) => { const mine = m.personId === s.me; return <View key={m.id} accessible accessibilityLabel={`${first(s, m.personId)}: ${m.t}`} style={{ flexDirection: mine ? 'row-reverse' : 'row', alignItems: 'flex-end', gap: 8 }}><Face id={m.personId} s={34} /><View style={{ maxWidth: '78%', borderRadius: R, backgroundColor: pale(colorOf(s.t.people, m.personId)), paddingVertical: 10, paddingHorizontal: 15 }}><Txt>{m.t}</Txt></View></View>; }) : <Txt c={T.sub}>Sort out who’s doing what here, so it stays with the event.</Txt>}
+          <View style={[row, { justifyContent: 'space-between', gap: 8 }]}><H2>Family chat</H2>{child ? null : <LinkBtn t="Private message" onPress={() => router.push('/messages')} />}</View>
+          {chat.length ? chat.map((m) => { const mine = m.personId === s.me; return <View key={m.id} accessible accessibilityLabel={`${first(s, m.personId)}: ${m.t}`} style={{ flexDirection: mine ? 'row-reverse' : 'row', alignItems: 'flex-end', gap: 8 }}><Face id={m.personId} s={34} /><View style={{ maxWidth: '78%', borderRadius: R, backgroundColor: pale(colorOf(s.t.people, m.personId)), paddingVertical: 10, paddingHorizontal: 15 }}><Txt>{m.t}</Txt></View></View>; }) : <Txt c={T.sub}>Sort out who’s doing what here, so it stays with the event. Everyone in your family can see this.</Txt>}
         </View>
       </Page>
       <Sheet open={!!leg} onClose={() => setLeg('')} title={child ? 'Who would you like to ask?' : leg === 'back' ? 'Who’s bringing them back?' : 'Who’s taking them?'}>

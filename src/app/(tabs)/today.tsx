@@ -5,7 +5,7 @@ import { clock, dayLong, plus } from '../../core/dates';
 import { columns, lanes } from '../../core/layout';
 import { liftsToSort } from '../../core/clash';
 import { onDay } from '../../core/recur';
-import { askLift, askable, asksForMe, isKid, label, occ, packFor, people, rows, say, set, setDriver, setLive, stamp, takenName, tickNeed, useLive, useStore } from '../../data/store';
+import { askLift, askable, asksForMe, isKid, label, occ, packFor, people, rows, say, set, setDriver, setLive, stamp, takenName, tickNeed, unread, useLive, useStore } from '../../data/store';
 import { deleteEverything, registerPhone } from '../../data/remote';
 import { allowAlerts } from '../../platform/alerts';
 import { R, T, pale } from '../../ui/theme';
@@ -36,12 +36,13 @@ export default function Today() {
   const act = rows(s, 'activity').sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30), unseen = act.filter((a) => a.at > s.seenChanges && a.personId !== s.me).length;
   const brief = lifts.length ? (lifts.length === 1 ? 'One lift to sort, then you’re set' : `${lifts.length} lifts to sort today`) : list.length ? 'You’re all set for today' : 'Nothing planned today';
   const asked = asksForMe(s, today), kid = isKid(s), choose = (a: (typeof L.asks)[number]) => (!kid ? setDriver(a.occ, 'who', a.person.id) : askable(s).some((p) => p.id === a.person.id) ? askLift(a.occ, 'who', a.person.id) : say(`${label(s, a.person.id)} hasn’t joined yet`));
-  const n = s.inbox.length, me = s.t.people[s.me];
+  const n = s.inbox.length, dm = unread(s), me = s.t.people[s.me];
   return (
     <View style={{ flex: 1 }}>
       <Page tabs pad={0} max={1200}>
         <View style={{ paddingLeft: 20, paddingRight: 10 }}>
           <View style={row}><Txt w={600} style={{ flex: 1 }}>{dayLong(today)}</Txt>
+            {kid ? null : <IconBtn n="chat" label={dm ? `Private messages, ${dm} new` : 'Private messages'} onPress={() => router.push('/messages')}>{dm ? <View style={{ position: 'absolute', right: 9, top: 8, width: 12, height: 12, borderRadius: 6, backgroundColor: T.red, borderWidth: 2, borderColor: T.bg }} /> : null}</IconBtn>}
             <IconBtn n="bell" label={unseen ? `What’s changed, ${unseen} new` : 'What’s changed'} onPress={() => setNews(true)}>{unseen ? <View style={{ position: 'absolute', right: 9, top: 8, width: 12, height: 12, borderRadius: 6, backgroundColor: T.red, borderWidth: 2, borderColor: T.bg }} /> : null}</IconBtn>
             <Tap accessibilityLabel="Settings" onPress={() => router.push('/settings')} style={[center, { width: 48, height: 48 }]}><Face person={me} s={36} /></Tap></View>
           <H1 style={{ paddingTop: 4, paddingRight: 20 }}>{brief}</H1>

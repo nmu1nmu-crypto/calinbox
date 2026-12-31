@@ -1,4 +1,4 @@
-// Tells the rest of the family that the plan changed or a message arrived, and one person that a lift question or its answer is waiting.
+// Tells the rest of the family that the plan changed or a message arrived, and one person that a private message, a lift question or its answer is waiting.
 // The alert never says what changed, what was written, or for whom.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { keysFrom, push, type Alert } from '../_shared/push.ts';
@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
   if (!user) return new Response('no', { status: 401, headers: cors });
   const { data: me } = await db.from('members').select('family_id').eq('user_id', user.id).maybeSingle();
   if (!me) return ok();
-  const { what, asks, token: phone } = await req.json().catch(() => ({ what: '', asks: [] }));
+  const { what, asks, messages, token: phone } = await req.json().catch(() => ({ what: '', asks: [] }));
 
   if (what === 'test') {
     // Someone checking that alerts reach the device in their hand. It can only go to a device of their own.
@@ -27,6 +27,17 @@ Deno.serve(async (req) => {
     if (!own?.length) return ok();
     await send(own, { title: 'CalInbox test alert', body: 'Alerts work on this device.', url: '/today' });
     return new Response('sent', { headers: cors });
+  }
+
+  if (what === 'private') {
+    // Only the person it was sent to is told, and never who it is from or what it says.
+    for (const id of (Array.isArray(messages) ? messages : []).slice(0, 10)) {
+      const { data: to } = await db.rpc('claim_private', { message: String(id), who: user.id });
+      if (!to) continue;
+      const { data: phones } = await db.from('devices').select('token').eq('family_id', me.family_id).eq('user_id', to).eq('want_messages', true);
+      await send(phones, { title: 'You have a private message', body: 'Open to read it.', url: '/messages' });
+    }
+    return ok();
   }
 
   if (what === 'ask') {

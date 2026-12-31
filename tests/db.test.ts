@@ -5,7 +5,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const db = new PGlite({ extensions: { pgcrypto } });
-const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b', C = '00000000-0000-0000-0000-00000000000c', K = '00000000-0000-0000-0000-00000000000d';
+const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b', C = '00000000-0000-0000-0000-00000000000c', K = '00000000-0000-0000-0000-00000000000d', D = '00000000-0000-0000-0000-00000000000e';
 let famA = '', famB = '';
 /** Runs one statement as a signed-in person, the way Supabase does. */
 const as = async (user: string | null, sql: string, args: unknown[] = []): Promise<any[]> => db.transaction(async (t) => {
@@ -20,11 +20,12 @@ beforeAll(async () => {
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claims', true)::json->>'sub', '')::uuid $$;
     grant usage on schema public, auth to anon, authenticated; alter default privileges in schema public grant all on tables to anon, authenticated; alter default privileges in schema public grant execute on functions to anon, authenticated;
-    insert into auth.users values ('${A}'), ('${B}'), ('${C}'), ('${K}');`);
+    insert into auth.users values ('${A}'), ('${B}'), ('${C}'), ('${K}'), ('${D}');`);
   await db.exec(readFileSync('supabase/migrations/20261227150000_init.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261228090000_message_alerts.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261229140000_children_lifts_plans.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261231090000_plans_for_several.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261231100000_private_messages.sql', 'utf8'));
   famA = (await as(A, 'select * from create_family()'))[0].id; famB = (await as(B, 'select * from create_family()'))[0].id;
   await put(A, famA, 'people', 'mark', { name: 'Mark', kind: 'adult', label: 'Dad', color: '#86B8FF', userId: A, photo: 'x/mark.jpg' });
   await put(A, famA, 'people', 'sarah', { name: 'Sarah', kind: 'adult', label: 'Mum', color: '#FF9C86' });
@@ -79,11 +80,45 @@ describe('an older child', () => {
     await expect(as(K, `select create_invite('gran')`)).rejects.toThrow(/grown-up/); await expect(as(K, 'select create_sitter_link(1, true, true)')).rejects.toThrow(/no family/);
     await expect(as(K, `select end_child_sign_in('leo')`)).rejects.toThrow(/grown-up/); expect(await as(K, 'select * from mail')).toHaveLength(0); await as(K, 'delete from mail'); expect(await as(A, 'select * from mail')).toHaveLength(1);
   });
+  it('cannot send, get or read a private message', async () => {
+    await as(A, `insert into private_messages (id, family_id, recipient, body) values ('present', $1, $2, 'Hide the bike')`, [famA, C]);
+    await expect(as(K, `insert into private_messages (id, family_id, recipient, body) values ('k', $1, $2, 'Hi')`, [famA, A])).rejects.toThrow(/row-level security/);
+    await expect(as(A, `insert into private_messages (id, family_id, recipient, body) values ('k', $1, $2, 'Hi')`, [famA, K])).rejects.toThrow(/row-level security/);
+    expect(await as(K, 'select * from private_messages')).toHaveLength(0);
+  });
   it('a grown-up can end the sign-in, but not another grown-up’s, and another family can’t', async () => {
     await expect(as(A, `select end_child_sign_in('sarah')`)).rejects.toThrow(/no sign-in/); await expect(as(B, `select end_child_sign_in('leo')`)).rejects.toThrow(/no sign-in/);
     await as(A, `select end_child_sign_in('leo')`); expect((await db.query('select 1 from auth.users where id = $1', [K])).rows).toHaveLength(0);
     expect((await as(A, `select data d from rows where id = 'leo'`))[0].d).toMatchObject({ name: 'Leo' }); expect(await as(K, 'select * from rows')).toHaveLength(0);
     await db.query('insert into auth.users values ($1)', [K]);
+  });
+});
+describe('private messages', () => {
+  const say = (u: string, id: string, to: string, fam = famA) => as(u, `insert into private_messages (id, family_id, recipient, body) values ($1, $2, $3, 'Text of ' || $1)`, [id, fam, to]);
+  const ids = async (u: string) => (await as(u, 'select id from private_messages order by seq')).map((x) => x.id);
+  const claim = async (id: string, who: string) => (await db.query<{ t: string | null }>('select public.claim_private($1, $2) t', [id, who])).rows[0].t;
+  it('are seen by the two people and nobody else, in the family or outside it', async () => {
+    const code = (await as(A, `select create_invite('gran') c`))[0].c; await as(D, 'select join_family($1)', [code]);
+    await say(A, 'p1', C); await say(C, 'p2', A);
+    expect(await ids(A)).toEqual(['present', 'p1', 'p2']); expect(await ids(C)).toEqual(['present', 'p1', 'p2']); expect(await ids(D)).toEqual([]); expect(await ids(B)).toEqual([]);
+    await expect(as(null, 'select * from private_messages')).rejects.toThrow(/permission denied/);
+    expect(JSON.stringify(await as(D, 'select * from rows'))).not.toContain('Text of');
+  });
+  it('cannot go to another family, to yourself, or in someone else’s name', async () => {
+    await expect(say(B, 'x1', A)).rejects.toThrow(/row-level security/); await expect(say(B, 'x1', A, famB)).rejects.toThrow(/row-level security/); await expect(say(A, 'x1', B)).rejects.toThrow(/row-level security/); await expect(say(A, 'x1', A)).rejects.toThrow();
+    await expect(as(D, `insert into private_messages (id, family_id, recipient, body, sender) values ('x', $1, $2, 'Hi', $3)`, [famA, C, A])).rejects.toThrow(/permission denied/);
+  });
+  it('cannot be changed or removed, and take the server’s time', async () => {
+    await expect(as(A, `update private_messages set body = 'Other'`)).rejects.toThrow(/permission denied/); await expect(as(C, 'delete from private_messages')).rejects.toThrow(/permission denied/);
+    await expect(as(A, `insert into private_messages (id, family_id, recipient, body, at) values ('old', $1, $2, 'Hi', '2020-01-01')`, [famA, C])).rejects.toThrow(/permission denied/);
+  });
+  it('alert only the person they are for, once, and only when the sender asks', async () => {
+    for (const u of [B, C, D]) expect(await claim('p1', u)).toBeNull();
+    expect(await claim('p1', A)).toBe(C); expect(await claim('p1', A)).toBeNull(); await say(A, 'p3', C); expect(await claim('p3', A)).toBeNull(); expect(await claim('p2', C)).toBe(A);
+    await expect(as(A, `select claim_private('p3', $1)`, [A])).rejects.toThrow(/permission denied/);
+  });
+  it('go when either person’s account goes', async () => {
+    await say(D, 'g1', A); await as(D, 'select delete_my_account()'); expect(await ids(A)).not.toContain('g1'); await expect(say(A, 'g2', D)).rejects.toThrow();
   });
 });
 describe('lift requests', () => {

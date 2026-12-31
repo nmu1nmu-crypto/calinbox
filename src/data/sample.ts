@@ -57,5 +57,9 @@ export const sample = (today: string): State => {
     ...read('WhatsApp message', `Match vs Rovers ${dayShort(sat)}, 9:30 to 11 at Oakwood Park Field 3. Bring blue kit and £3 cash`, 'mark', 'U10 Parents'),
     ...read('Email', `Our bake sale is on Friday ${full(fri)} from 2:30pm in the main hall. Please bring a cake!`, 'sarah', 'St Mary’s newsletter'),
   ];
+  s.dms = [
+    { id: 'd1', other: 'sarah', mine: false, t: 'Don’t tell Leo, but I’ve booked the climbing wall for his birthday.', at: new Date(Date.now() - 9e6).toISOString(), sent: true },
+    { id: 'd2', other: 'sarah', mine: true, t: 'He’ll love it. I’ll sort the cake.', at: new Date(Date.now() - 84e5).toISOString(), sent: true },
+  ];
   return { ...s, mode: 'sample', onboarded: true, me: 'mark', settings: { ...s.settings, ai: true } };
 };

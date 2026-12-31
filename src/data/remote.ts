@@ -113,11 +113,41 @@ export const sync = async (): Promise<void> => {
       });
       if (data.length < 500) break;
     }
+    await swapPrivate(s0.familyId);
     for (const what of [shared && 'changed', wrote && 'message']) if (what) void db.functions.invoke('notify', { body: { what } }).catch(() => {});
     if (asks.length) void db.functions.invoke('notify', { body: { what: 'ask', asks } }).catch(() => {});
     setLive({ syncing: 'on' });
     void collectMail();
   } catch { setLive({ syncing: 'offline' }); } finally { busy = false; if (again) { again = false; void sync(); } }
+};
+
+/** Sends and collects this person's own private messages. A problem here never holds back the plan. */
+const swapPrivate = async (family_id: string) => {
+  const u = await userId(); if (!db || !u || isKid(get())) return;
+  const mark = (id: string, p: { sent?: boolean; failed?: boolean }) => set((s) => ({ dms: s.dms.map((m) => (m.id === id && m.mine ? { ...m, ...p } : m)) })), done: string[] = [];
+  try {
+    for (const m of get().dms.filter((x) => x.mine && !x.sent && !x.failed)) {
+      const { error } = await db.from('private_messages').insert({ id: m.id, family_id, recipient: m.other, body: m.t });
+      // Already there: it arrived last time, but the answer was lost.
+      if (!error || error.code === '23505') { mark(m.id, { sent: true }); done.push(m.id); }
+      // The other person has left, or can't be messaged.
+      else if (/^(42501|23)/.test(error.code || '')) mark(m.id, { failed: true });
+      else throw error;
+    }
+    for (;;) {
+      const { data, error } = await db.from('private_messages').select('id, sender, recipient, body, at, seq').gt('seq', get().dmCursor).order('seq').limit(500);
+      if (error) throw error;
+      if (!data.length) break;
+      set((s) => {
+        const got = data.map((r) => ({ id: r.id, mine: r.sender === u, other: r.sender === u ? r.recipient : r.sender, t: r.body, at: r.at, sent: true })), has = new Set(got.map((m) => m.id + m.mine));
+        return { dms: [...s.dms.filter((m) => !has.has(m.id + m.mine)), ...got], dmCursor: Number(data[data.length - 1].seq) };
+      });
+      if (data.length < 500) break;
+    }
+    // Someone who left took their messages with them.
+    const here = new Set(rows(get(), 'people').map((p) => p.userId)); if (get().dms.some((m) => !here.has(m.other))) set((s) => ({ dms: s.dms.filter((m) => here.has(m.other)) }));
+  } catch { /* sent and collected next time */ }
+  if (done.length) void db.functions.invoke('notify', { body: { what: 'private', messages: done } }).catch(() => {});
 };
 
 let collecting = false;
@@ -150,8 +180,9 @@ export const start = async () => {
   // Signed in, but still in the sample family or halfway through setting up, when the family was made on another device: open the real one.
   if (get().mode !== 'account' && !(get().mode === 'phone' && get().onboarded) && (await userId())) { const was = get().mode; await openFamily().catch(() => false); if (get().mode !== was) onOpened(); }
   const s = get(); if (s.mode !== 'account') return;
+  const me = await userId();
   stop(); afterChange.add(soon);
-  channel = db.channel('family').on('postgres_changes', { event: '*', schema: 'public', table: 'rows', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mail', filter: `family_id=eq.${s.familyId}` }, soon)
+  channel = db.channel('family').on('postgres_changes', { event: '*', schema: 'public', table: 'rows', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mail', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'private_messages', filter: `recipient=eq.${me}` }, soon)
     // Changes made while the live connection was still opening, or dropped for a moment, aren't announced, so look again once it is ready.
     .on('system', {}, soon).subscribe((status) => { if (status === 'SUBSCRIBED') soon(); });
   await sync();
@@ -173,5 +204,5 @@ export const registerPhone = async () => {
 /** Asks the server to look at the shop again, straight after buying. */
 export const checkPaid = async () => { if (!db || get().mode !== 'account') return; await db.functions.invoke('purchases', { body: {} }).catch(() => {}); looked = 0; await sync(); };
 /** Everything we hold, in a file the parent can keep. */
-export const exportAll = () => { const s = get(); return JSON.stringify({ app: BRAND.name, savedOn: getLive().today, family: s.t, waitingToCheck: s.inbox.map(({ image: _i, ...x }) => x), settings: s.settings }, null, 2); };
+export const exportAll = () => { const s = get(); return JSON.stringify({ app: BRAND.name, savedOn: getLive().today, family: s.t, privateMessages: s.dms.map((m) => ({ with: rows(s, 'people').find((p) => p.userId === m.other || p.id === m.other)?.name || '', fromMe: m.mine, text: m.t, at: m.at })), waitingToCheck: s.inbox.map(({ image: _i, ...x }) => x), settings: s.settings }, null, 2); };
 export { put };

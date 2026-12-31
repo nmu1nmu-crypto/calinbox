@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
-import { TABLES, type Activity, type Ask, type CalEvent, type ID, type InboxItem, type Occ, type Override, type Person, type Tables, type TableName, type Who } from '../core/types';
+import { TABLES, type Activity, type Ask, type CalEvent, type ID, type InboxItem, type Occ, type Override, type Person, type Private, type Tables, type TableName, type Who } from '../core/types';
 import { clock, dayName, dayShort, diff, localToday, plus } from '../core/dates';
 import { closedDays, expand, onDay } from '../core/recur';
 import { forIds, going, list, noDriver, overlap, type For } from '../core/who';
@@ -37,6 +37,8 @@ export interface State {
   reads: { month: string; n: number };
   /** The person said not now to alerts on this phone. */
   noAlerts: boolean;
+  /** Private messages, how far this phone has read them from the server, and when each conversation was last opened. */
+  dms: Private[]; dmCursor: number; dmSeen: Record<string, string>;
 }
 export interface Live { ready: boolean; toast: string; undo: (() => void) | null; reading: boolean; busy: Busy[]; today: string; /** Whether this phone may show alerts. */ alerts: 'on' | 'ask' | 'off'; syncing: '' | 'on' | 'offline'; /** Events found in each phone calendar, or -1 when it can't be read. */ found: Record<string, number>; panel: { id: ID; day: string } | null }
 
@@ -44,7 +46,7 @@ const empty = (): State['t'] => Object.fromEntries(TABLES.map((k) => [k, {}])) a
 export const fresh = (): State => ({
   v: 1, mode: 'none', onboarded: false, me: '', familyId: '', mailName: '', t: empty(), dirty: {}, cursor: 0, inbox: [],
   settings: { ai: null, calendars: [], calendarId: '', busyIds: [], mods: { shop: true, meals: true, chores: true }, alerts: { morning: true, pack: true, changes: true, messages: true, asks: true, fresh: true } },
-  links: [], hints: {}, seenChanges: '', sitter: null, paidUntil: '', reads: { month: '', n: 0 }, noAlerts: false,
+  links: [], hints: {}, seenChanges: '', sitter: null, paidUntil: '', reads: { month: '', n: 0 }, noAlerts: false, dms: [], dmCursor: 0, dmSeen: {},
 });
 
 const KEY = 'plan-v1';
@@ -157,6 +159,15 @@ export const setDriver = (o: Occ, leg: 'who' | 'back', who: Who) => {
   if (who) log(`${first(s, who)} is ${leg === 'who' ? 'taking' : 'collecting'} ${kid}`, `${o.title}, ${dayShort(o.date)}${o.start ? ' at ' + clock(leg === 'who' ? o.start : o.end || o.start) : ''}`);
   say(who ? `${label(s, who)} is ${leg === 'who' ? 'taking' : 'collecting'} ${kid}${o.start ? ' at ' + clock(leg === 'who' ? o.start : o.end || o.start) : ''}` : 'Nobody yet', () => put('events', [before]));
 };
+// ------------------------------------------------------------------ private messages
+const chatId = (p: Person) => p.userId || p.id;
+/** Grown-ups who can get a private message: everyone else who has joined. */
+export const chatters = (s: State) => (isKid(s) ? [] : askable(s));
+export const chatWith = (s: State, p: Person) => s.dms.filter((m) => m.other === chatId(p)).sort((a, b) => Number(b.sent) - Number(a.sent) || a.at.localeCompare(b.at));
+export const unreadFrom = (s: State, p: Person) => chatWith(s, p).filter((m) => !m.mine && m.at > (s.dmSeen[m.other] || '')).length;
+export const unread = (s: State) => chatters(s).reduce((n, p) => n + unreadFrom(s, p), 0);
+export const seeChat = (p: Person) => { const at = chatWith(state, p).filter((m) => !m.mine).at(-1)?.at; if (at && at > (state.dmSeen[chatId(p)] || '')) set((s) => ({ dmSeen: { ...s.dmSeen, [chatId(p)]: at } })); };
+export const sendPrivate = (p: Person, t: string) => { set((s) => ({ dms: [...s.dms, { id: uid(), other: chatId(p), mine: true, t, at: stamp(), sent: s.mode === 'sample' }] })); afterChange.forEach((f) => f()); };
 // ------------------------------------------------------------------ "Can you take them?"
 /** Grown-ups who would get the question: everyone else who has joined. */
 export const askable = (s: State) => adults(s).filter((p) => p.id !== s.me && (s.mode === 'sample' || (s.mode === 'account' && !!p.userId)));

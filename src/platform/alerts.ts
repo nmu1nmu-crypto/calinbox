@@ -40,6 +40,6 @@ export const pushToken = async (): Promise<string> => {
   } catch (e) { console.warn('This phone could not register for alerts', e); return ''; }
 };
 export const onOpenAlert = (go: (url: string) => void) => {
-  const read = (r: Notifications.NotificationResponse | null) => { const u = r?.notification.request.content.data?.url; if (typeof u === 'string' && /^\/(today|inbox|calendar)$/.test(u)) go(u); };
+  const read = (r: Notifications.NotificationResponse | null) => { const u = r?.notification.request.content.data?.url; if (typeof u === 'string' && /^\/(today|inbox|calendar|messages)$/.test(u)) go(u); };
   read(Notifications.getLastNotificationResponse()); const x = Notifications.addNotificationResponseReceivedListener(read); return () => x.remove();
 };
