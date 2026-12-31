@@ -7,6 +7,16 @@ appId: app.calinbox
 - tapOn: "Look around with a sample family"
 - extendedWaitUntil: { visible: "One lift to sort.*", timeout: 20000 }
 - takeScreenshot: 2-today
+- tapOn: "What’s changed.*"
+- extendedWaitUntil: { visible: "Leo fed Biscuit.*", timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- swipe: { from: "Leo fed Biscuit.*", direction: LEFT }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 2b-swiped
+- tapOn: "Clear all"
+- extendedWaitUntil: { visible: "When someone moves a plan.*", timeout: 20000 }
+- tapOn: "Close"
+- waitForAnimationToEnd: { timeout: 3000 }
 - tapOn: "Inbox, 3 to check"
 - extendedWaitUntil: { visible: "3 new events.*", timeout: 20000 }
 - takeScreenshot: 3-inbox
