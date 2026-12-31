@@ -8,8 +8,8 @@ Start **Actions › Android to Google Play** by hand. It builds and signs the ap
 
 1. **Signing key.** This repository is public, so never make the key in GitHub Actions or keep it as a download there: anyone could take it. Make it on your own computer with `keytool` (type JKS, alias `upload`, one password for both), keep a safe copy, and save two GitHub secrets: `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`. If it is lost, Play Console can reset it.
 2. **Create the app** in Play Console: CalInbox, `app.calinbox`, English (United Kingdom), app, free.
-3. **First upload by hand.** Run the workflow, download `calinbox-play-…`, and upload the `.aab` under Testing › Internal testing. Add testers' emails and roll it out.
-4. **Uploads from GitHub after that.** In Play Console › Users and permissions, give the existing `play-upload` service account access to CalInbox with "Release apps to testing tracks". Save its JSON key as the secret `PLAY_SERVICE_ACCOUNT_JSON`. Uploads arrive as drafts until the repository variable `PLAY_RELEASE_STATUS` is `completed`.
+3. **Testers.** Under Testing › Internal testing › Testers, tick the "CalInbox testers" list. The first upload also worked from GitHub, so none is needed by hand.
+4. **Uploads from GitHub.** In Play Console › Users and permissions, give the existing `play-upload` service account access to CalInbox with "Release apps to testing tracks". Save its JSON key as the secret `PLAY_SERVICE_ACCOUNT_JSON`. Uploads arrive as drafts, to publish in Play Console, until the repository variable `PLAY_RELEASE_STATUS` is `completed`.
 5. **Alerts.** Save the text of Firebase's `google-services.json` as the secret `GOOGLE_SERVICES`, and the Firebase service account's JSON as `FCM_KEY` in Supabase. Without them the app works, but nobody is told when another phone changes the plan.
 
 ## Store listing
