@@ -3,6 +3,7 @@
  * It is the only reader on older phones, and it double-checks the phone's built-in AI on newer ones.
  */
 import type { Draft, IconName, Person, Who } from './types';
+import { chatParts, type ChatPart } from './chat';
 import { DOW, MON, diff, dow, hhmm, mins, plus, valid, ymd } from './dates';
 
 export interface Ctx {
@@ -56,6 +57,19 @@ const near = (m: number, d: number, today: string) => {
   return '';
 };
 const nextDow = (w: number, today: string, min = 0) => plus(today, ((w - dow(today) + 7 - min) % 7) + min);
+
+const NAMED: [RegExp, number, number][] = [
+  [/\bnew year'?s'? eve\b|\bnye\b/gi, 12, 31], [/\bnew year'?s'? day\b/gi, 1, 1],
+  [/\b(?:christmas|xmas) eve\b/gi, 12, 24], [/\b(?:christmas|xmas) day\b/gi, 12, 25], [/\bboxing day\b/gi, 12, 26],
+];
+/** A slip such as "32 December". */
+const badDate = (text: string) => {
+  for (const m of text.matchAll(new RegExp(`\\b(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH})|(${MONTH})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?)\\b(?!\\s*(?::|\\.\\d|am|pm))`, 'gi'))) {
+    const d = +(m[1] || m[4]), mo = monOf(m[2] || m[3]);
+    if (d > 0 && !valid(2028, mo, d)) return { i: m.index, words: `${d} ${MON[mo - 1]}` };
+  }
+  return undefined;
+};
 
 export const findDates = (text: string, today: string): DateHit[] => {
   const hits: DateHit[] = [];
@@ -115,6 +129,7 @@ export const findDates = (text: string, today: string): DateHit[] => {
     return m[3] ? { date, note: check(date, m[1]) } : null;
   });
   scan(/\b(?:on\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)\b/gi, (m) => { const date = noMonth(+m[1]); return date ? { date } : null; });
+  for (const [re, m, d] of NAMED) scan(re, () => ({ date: near(m, d, today) }));
   scan(/\b(day after tomorrow|today|tonight|this (?:morning|afternoon|evening)|tomorrow|tmrw|tmw|tomoz)\b/gi, (m) => ({ date: plus(today, /^day/i.test(m[1]) ? 2 : /^(tom|tm)/i.test(m[1]) ? 1 : 0) }));
   scan(new RegExp(`\\b(?:(this|next|on|coming)\\s+)?(${DAY})\\b(\\s+week\\b)?`, 'gi'), (m) => {
     // "Mondays" and "sun hat" are not dates, and "sat" or "sun" alone need a capital or a companion word.
@@ -418,7 +433,7 @@ const repeatOf = (t: string): Draft['repeat'] =>
     : /\b(?:weekly|every week|each week)\b|\b(?:every|each)\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days\b/i.test(t)
       ? /\bterm[- ]?time\b|\bduring term\b|\bthis term\b/i.test(t) ? 'term' : 'weekly' : 'none';
 
-const one = (text: string, ctx: Ctx, ref: string, subject: string, whole: string): Draft | null => {
+const one = (text: string, ctx: Ctx, ref: string, subject: string, whole: string, sent = ''): Draft | null => {
   let dates = findDates(text, ref);
   const spans: Span[] = [...dates];
   const reply = dates.filter((d) => d.replyBy);
@@ -429,6 +444,9 @@ const one = (text: string, ctx: Ctx, ref: string, subject: string, whole: string
   const kind = nameOf(text, subject), rep = repeatOf(text);
   let date = main?.date || '';
   if (!date && rep !== 'none') { const m = text.match(/\b(mon|tues|wednes|thurs|fri|satur|sun)days?\b/i); if (m) date = nextDow(dowOf(m[1]), ref, 0); }
+  // "Dinner at 6pm" with no day most likely means the day it was sent.
+  const guess = !date && !!times.start && !!sent, bad = badDate(text);
+  if (guess && !bad) date = sent;
   if (!date && !times.start) return null;
   const kid = findKid(text + '\n' + subject, ctx);
   const d: Draft = {
@@ -441,6 +459,8 @@ const one = (text: string, ctx: Ctx, ref: string, subject: string, whole: string
   };
   if (kind.allDay && d.start && /\b(?:inset|half[- ]term|holiday|uniform)\b/i.test(d.title)) { d.start = d.end = ''; d.allDay = true; }
   if (main?.note) d.notes.push(main.note);
+  if (bad) d.notes.push(`The message says ${bad.words}, which isn’t a real date. Check the date.`);
+  else if (guess) d.notes.push('Check the date. The message didn’t say which day.');
   if (main?.replyBy && live.length === 0) { d.title = d.title ? 'Reply about ' + d.title.charAt(0).toLowerCase() + d.title.slice(1) : 'Reply needed'; d.allDay = !d.start; }
   else for (const r of reply) { const label = /\bpay/i.test(text.slice(Math.max(0, r.i - 60), r.i)) ? 'Pay' : /\b(?:form|slip|consent)/i.test(text.slice(Math.max(0, r.i - 60), r.i)) ? 'Return the form' : 'Reply'; d.needs.push({ t: `${label} by ${DOW[dow(r.date)].slice(0, 3)} ${Number(r.date.slice(8))} ${MON[Number(r.date.slice(5, 7)) - 1].slice(0, 3)}`, on: false }); }
   if (!kid.sure && (kid.pet || ctx.people.filter((p) => p.kind === 'child').length > 1)) d.notes.push('Who is this for?');
@@ -452,6 +472,9 @@ const one = (text: string, ctx: Ctx, ref: string, subject: string, whole: string
 export const parse = (raw: string, ctx: Ctx): Draft[] => {
   const { text, ref, subject } = unwrap(raw, ctx.today);
   if (!text && !subject) return [];
+  return chatParts(text, ref).flatMap((p) => read(p, subject, ctx));
+};
+const read = ({ text, ref, sent, chat }: ChatPart, subject: string, ctx: Ctx): Draft[] => {
   const all = findDates(text, ref).filter((d) => !d.replyBy && !d.old);
   const moved = /\b(?:moved|rescheduled|postponed|changed)\b/i.test(text);
   const distinct = new Set(all.map((d) => d.date));
@@ -480,16 +503,18 @@ export const parse = (raw: string, ctx: Ctx): Draft[] => {
     // The same event mentioned with two dates, such as a trip and its reply date, stays as one.
     if (uniq.length > 1) return uniq;
   }
-  const d = one(text, ctx, ref, subject, text);
+  const d = one(text, ctx, ref, subject, text, sent);
   if (!d) return [];
-  if (!d.title) d.title = lead(text);
+  if (!d.title) d.title = (chat && lead(saying(text, ref))) || lead(text);
   return [d];
 };
+/** In a chat, the line that holds the date or time says more than the group's name above it. */
+const saying = (text: string, ref: string) => text.split(/\n|(?<=[.!?])\s+/).find((l) => findDates(l, ref).length || findTimes(l).length) || text;
 /** With nothing better to go on, the first few words before the date make a name. */
 const lead = (text: string) => {
   const first = (text.split(/[\n.!?]/)[0] || '').replace(/^(?:hi|hello|dear|hey|morning|reminder|just a reminder(?: that)?|please note(?: that)?)\b[^,:]*[,:]?\s*/i, '');
-  const cut = findDates(first, '2027-01-01')[0], s = clean((cut ? first.slice(0, cut.i) : first).replace(/\b(?:is|on|will be|this|the|at)\s*$/i, ''));
-  return s.length >= 3 && s.length <= 40 && s.split(' ').length <= 6 ? s : '';
+  const cuts = [findDates(first, '2027-01-01')[0]?.i, badDate(first)?.i, findTimes(first)[0]?.i].filter((x) => x !== undefined), s = clean((cuts.length ? first.slice(0, Math.min(...cuts)) : first).replace(/\b(?:is|on|will be|this|the|at)\s*$/i, ''));
+  return s.length >= 3 && /\p{L}{2}/u.test(s) && s.length <= 40 && s.split(' ').length <= 6 ? s : '';
 };
 
 // ---------------------------------------------------------------- "It's 5:30 not 5"

@@ -1,5 +1,6 @@
 import { DOW, dow } from '../core/dates';
-import { blank, type Ctx } from '../core/parse';
+import { chatText } from '../core/chat';
+import { blank, unwrap, type Ctx } from '../core/parse';
 import { merge, promptFor, readJson, type AiEvent } from '../core/merge';
 import type { Draft, InboxItem } from '../core/types';
 import { aiStatus, ask, pdfText, recognizeText } from '../platform/reader';
@@ -30,7 +31,8 @@ export const readShared = async (x: Shared): Promise<number> => {
     if (x.pdf) text = [text, await pdfText(x.pdf).catch(() => '')].filter(Boolean).join('\n');
     const found: AiEvent[] = [];
     if (s.settings.ai && text && (await aiStatus()) === 'ready') {
-      for (const part of sections(text)) {
+      const u = unwrap(text, today), words = [u.subject && 'Subject: ' + u.subject, chatText(u.text, u.ref)].filter(Boolean).join('\n\n');
+      for (const part of sections(words)) {
         try { found.push(...readJson(await ask(promptFor(part, today, DOW[dow(today)]), image || null))); usedAi = true; } catch { /* that section is still read below */ }
       }
     }
