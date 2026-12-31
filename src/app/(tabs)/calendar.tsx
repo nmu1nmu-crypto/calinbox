@@ -5,9 +5,10 @@ import type { Occ } from '../../core/types';
 import { D, clock, dayLong, dayName, dayShort, diff, iso, mins, monday, monthName, plus } from '../../core/dates';
 import { dayAxis } from '../../core/layout';
 import { onDay } from '../../core/recur';
+import { forIds } from '../../core/who';
 import { occ, people, useLive, useStore } from '../../data/store';
 import { R, T } from '../../ui/theme';
-import { EventRow, Face, H1, Icon, IconBtn, Page, Seg, Tap, Txt, center, colorOf, row, whoLine } from '../../ui/kit';
+import { EventRow, Face, H1, Icon, IconBtn, Page, Seg, Tap, Txt, center, colorFor, row, whoLine } from '../../ui/kit';
 import { openEvent } from '../../ui/open';
 
 type View_ = 'day' | 'week' | 'month';
@@ -27,7 +28,7 @@ export default function Calendar() {
   const month = day.slice(0, 7) + '-01', from = v === 'month' ? monday(month) : v === 'day' ? monday(day) : day;
   const nextMonth = (n: number) => { const d = D(month); d.setUTCMonth(d.getUTCMonth() + n); return iso(d); };
   const cells = v === 'month' ? Math.ceil((diff(from, nextMonth(1)) || 28) / 7) * 7 : 7, to = plus(from, cells - 1);
-  const show = (e: Occ) => !off.length || [e.kid, e.who, e.back].some((id) => id === 'all' || (id && id !== 'car' && !off.includes(id)));
+  const show = (e: Occ) => !off.length || [...forIds(e), e.who, e.back].some((id) => id === 'all' || (id && id !== 'car' && !off.includes(id)));
   const list = useMemo(() => occ(s, from, to), [s, from, to]).filter(show);
   const days = Array.from({ length: cells }, (_, k) => plus(from, k));
   const step = (n: number) => setDay(v === 'month' ? nextMonth(n) : plus(day, v === 'day' ? n : n * 7));
@@ -45,7 +46,7 @@ export default function Calendar() {
           {ax.lines.map((l) => <View key={l.t + l.top} aria-hidden style={[row, { position: 'absolute', left: 0, right: 0, top: l.top - 9, height: 18, gap: 8 }]}><Txt s={13} w={500} c={T.sub} style={{ width: 42, textAlign: 'right' }}>{l.t}</Txt><View style={{ flex: 1, height: 1, backgroundColor: T.line }} /></View>)}
           <View style={{ position: 'absolute', left: 50, right: 0, top: 0, bottom: 0 }}>
             {ax.gaps.map((g) => <View key={g.top} style={[center, { position: 'absolute', left: 0, right: 0, top: g.top, height: 44, borderRadius: 10, backgroundColor: T.fog }]}><Txt s={15} w={500} c={T.sub}>{g.t}</Txt></View>)}
-            {slots(timed, ax).map(({ e, top, h, k, n }) => <Tap key={e.key} accessibilityLabel={`${e.title}, ${clock(e.start)}, ${whoLine(s, e)}`} onPress={() => openEvent(e)} style={[row, { position: 'absolute', left: `${(100 / n) * k}%`, width: `${100 / n}%`, top, height: h, gap: 10, borderRadius: 12, borderWidth: 2, borderColor: T.bg, backgroundColor: colorOf(s.t.people, e.kid), paddingHorizontal: 10, overflow: 'hidden', alignItems: h > 90 ? 'flex-start' : 'center', paddingTop: h > 90 ? 8 : 0 }]}>{n < 3 ? <Icon n={e.icon} s={22} /> : null}<View style={{ flex: 1 }}><Txt s={16} w={700} l={1.15} numberOfLines={1}>{e.title}</Txt><Txt s={13} w={500} l={1.2} numberOfLines={1}>{whoLine(s, e)}</Txt></View></Tap>)}
+            {slots(timed, ax).map(({ e, top, h, k, n }) => <Tap key={e.key} accessibilityLabel={`${e.title}, ${clock(e.start)}, ${whoLine(s, e)}`} onPress={() => openEvent(e)} style={[row, { position: 'absolute', left: `${(100 / n) * k}%`, width: `${100 / n}%`, top, height: h, gap: 10, borderRadius: 12, borderWidth: 2, borderColor: T.bg, backgroundColor: colorFor(s.t.people, e), paddingHorizontal: 10, overflow: 'hidden', alignItems: h > 90 ? 'flex-start' : 'center', paddingTop: h > 90 ? 8 : 0 }]}>{n < 3 ? <Icon n={e.icon} s={22} /> : null}<View style={{ flex: 1 }}><Txt s={16} w={700} l={1.15} numberOfLines={1}>{e.title}</Txt><Txt s={13} w={500} l={1.2} numberOfLines={1}>{whoLine(s, e)}</Txt></View></Tap>)}
           </View>
         </View>
         {work(day).map((b) => <Txt key={b.start + b.end} s={14} c={T.sub}>Busy at work, {clock(b.start)} to {clock(b.end)}. Only you can see this.</Txt>)}
@@ -55,7 +56,7 @@ export default function Calendar() {
       : <View style={{ gap: 5 }}>
         <View style={row}>{days.slice(0, 7).map((d) => <Txt key={d} s={13} w={600} c={T.sub} style={{ flex: 1, textAlign: 'center' }}>{dayName(d).slice(0, 3)}</Txt>)}</View>
         {Array.from({ length: cells / 7 }, (_, w) => <View key={w} style={{ flexDirection: 'row', gap: 5 }}>{days.slice(w * 7, w * 7 + 7).map((d) => { const x = onDay(list, d), on = d === today, inM = d.slice(0, 7) === day.slice(0, 7); return (
-          <Tap key={d} accessibilityLabel={`${dayShort(d)}, ${x.length ? x.map((e) => e.title).join(', ') : 'nothing planned'}`} onPress={() => { setDay(d); setV('day'); }} style={{ flex: 1, height: 88, borderRadius: 12, backgroundColor: on ? T.ink : inM ? T.fog : T.bg, alignItems: 'center', paddingTop: 5, paddingHorizontal: 4, gap: 4 }}><Txt s={16} w={700} l={1.2} c={on ? '#fff' : inM ? T.ink : T.sub}>{num(d)}</Txt>{x.slice(0, x.length > 4 ? 3 : 4).map((e) => <View key={e.key} style={{ alignSelf: 'stretch', height: 9, borderRadius: 5, backgroundColor: colorOf(s.t.people, e.kid) }} />)}{x.length > 4 ? <Txt s={11} w={700} l={1.1} c={on ? '#fff' : T.ink}>+{x.length - 3}</Txt> : null}</Tap>); })}</View>)}
+          <Tap key={d} accessibilityLabel={`${dayShort(d)}, ${x.length ? x.map((e) => e.title).join(', ') : 'nothing planned'}`} onPress={() => { setDay(d); setV('day'); }} style={{ flex: 1, height: 88, borderRadius: 12, backgroundColor: on ? T.ink : inM ? T.fog : T.bg, alignItems: 'center', paddingTop: 5, paddingHorizontal: 4, gap: 4 }}><Txt s={16} w={700} l={1.2} c={on ? '#fff' : inM ? T.ink : T.sub}>{num(d)}</Txt>{x.slice(0, x.length > 4 ? 3 : 4).map((e) => <View key={e.key} style={{ alignSelf: 'stretch', height: 9, borderRadius: 5, backgroundColor: colorFor(s.t.people, e) }} />)}{x.length > 4 ? <Txt s={11} w={700} l={1.1} c={on ? '#fff' : T.ink}>+{x.length - 3}</Txt> : null}</Tap>); })}</View>)}
       </View>}
     </Page>
   );

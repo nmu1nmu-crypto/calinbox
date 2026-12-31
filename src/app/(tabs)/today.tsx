@@ -5,13 +5,13 @@ import { clock, dayLong, plus } from '../../core/dates';
 import { columns, lanes } from '../../core/layout';
 import { liftsToSort } from '../../core/clash';
 import { onDay } from '../../core/recur';
-import { askLift, askable, asksForMe, isKid, label, occ, packFor, people, rows, say, set, setDriver, setLive, stamp, tickNeed, useLive, useStore } from '../../data/store';
+import { askLift, askable, asksForMe, isKid, label, occ, packFor, people, rows, say, set, setDriver, setLive, stamp, takenName, tickNeed, useLive, useStore } from '../../data/store';
 import { deleteEverything, registerPhone } from '../../data/remote';
 import { allowAlerts } from '../../platform/alerts';
 import { R, T, pale } from '../../ui/theme';
 import { openEvent } from '../../ui/open';
 import { AskCard } from '../../ui/AskCard';
-import { Card, EventRow, Face, H1, H2, Icon, IconBtn, Page, Sheet, Small, Tap, Tick, Txt, center, colorOf, row } from '../../ui/kit';
+import { Card, EventRow, Face, Faces, H1, H2, Icon, IconBtn, Page, Sheet, Small, Tap, Tick, Txt, center, colorOf, row } from '../../ui/kit';
 
 /** Without alerts nobody hears about a change or a lift question, so this stays until the person chooses. */
 const AlertCard = ({ state }: { state: 'ask' | 'off' }) => {
@@ -58,14 +58,14 @@ export default function Today() {
             <View style={{ position: 'absolute', left: 38, right: 0, top: 0, bottom: 0 }}>
               {L.gaps.map((g) => <View key={g.top} style={[center, { position: 'absolute', left: 2, right: 2, top: g.top, height: 44, borderRadius: 10, backgroundColor: T.fog }]}><Txt s={14} w={500} c={T.sub}>{g.t}</Txt></View>)}
               {L.blocks.map((b) => { const slot = (cw * b.span) / b.slots, tight = slot < 74, two = b.t.includes(' ') && (tight || b.h > 58); return <Tap key={b.key} accessibilityLabel={`${b.t}, ${b.sub}${b.color !== 'all' ? ', ' + label(s, b.color) : ''}`} onPress={() => openEvent(b.occ)} style={{ position: 'absolute', left: share(b.col + (b.slot * b.span) / b.slots), width: share(b.span / b.slots), top: b.top, height: b.h, borderWidth: 2, borderColor: T.bg, borderRadius: 12, backgroundColor: colorOf(s.t.people, b.color), paddingHorizontal: tight ? 2 : 6, paddingTop: 3, overflow: 'hidden' }}><Txt s={tight ? 11 : 13} w={700} l={1.2} numberOfLines={two ? 2 : 1}>{b.t}</Txt>{two && b.h <= 50 ? null : <Txt s={tight ? 11 : 12} w={500} l={1.2} numberOfLines={1}>{b.sub}</Txt>}</Tap>; })}
-              {L.asks.map((a) => <Tap key={a.key} accessibilityLabel={`${kid ? 'Ask if ' : ''}${label(s, a.person.id)} ${kid ? 'can take' : 'takes'} ${label(s, a.occ.kid)} to ${a.occ.title} at ${clock(a.occ.start)}`} onPress={() => choose(a)} style={[center, { position: 'absolute', left: share(a.col), width: share(1), top: a.top + 1, height: a.h - 2, borderWidth: 2, borderStyle: 'dashed', borderColor: T.ink, borderRadius: 12, backgroundColor: T.bg }]}><Txt s={15} w={700} numberOfLines={1}>{label(s, a.person.id)}?</Txt></Tap>)}
+              {L.asks.map((a) => <Tap key={a.key} accessibilityLabel={`${kid ? 'Ask if ' : ''}${label(s, a.person.id)} ${kid ? 'can take' : 'takes'} ${takenName(s, a.occ)} to ${a.occ.title} at ${clock(a.occ.start)}`} onPress={() => choose(a)} style={[center, { position: 'absolute', left: share(a.col), width: share(1), top: a.top + 1, height: a.h - 2, borderWidth: 2, borderStyle: 'dashed', borderColor: T.ink, borderRadius: 12, backgroundColor: T.bg }]}><Txt s={15} w={700} numberOfLines={1}>{label(s, a.person.id)}?</Txt></Tap>)}
             </View>
           </View>
         </View>
         </View><View style={[{ paddingHorizontal: 16, gap: 14 }, wide ? { flex: 2 } : null]}>
-          {lifts.length ? <Txt s={15} c={T.sub}>Tap a dashed box to {kid ? 'ask someone to take' : 'choose who takes'} {lifts.length === 1 ? `${label(s, lifts[0].kid)} to ${lifts[0].title.toLowerCase()} at ${clock(lifts[0].start)}` : 'them'}.</Txt> : null}
+          {lifts.length ? <Txt s={15} c={T.sub}>Tap a dashed box to {kid ? 'ask someone to take' : 'choose who takes'} {lifts.length === 1 ? `${takenName(s, lifts[0])} to ${lifts[0].title.toLowerCase()} at ${clock(lifts[0].start)}` : 'them'}.</Txt> : null}
           {n ? <Tap onPress={() => router.navigate('/inbox')} style={[row, { gap: 12, minHeight: 60, borderRadius: R, backgroundColor: T.ink, paddingHorizontal: 16 }]}><Icon n="inbox" c="#fff" /><Txt s={17} w={700} c="#fff" style={{ flex: 1 }}>{n} to check in your inbox</Txt><Icon n="right" s={22} c="#fff" /></Tap> : null}
-          {pack.items.length ? <View><H2 style={{ padding: 4, paddingBottom: 8 }}>{pack.title}</H2><Card style={{ paddingVertical: 6, paddingHorizontal: 16 }}>{pack.items.map(({ o, n: x }) => <Tick key={o.key + x.t} t={x.t} sub={o.title} on={x.on} onPress={() => tickNeed(o, x.t)} right={<Face id={o.kid} s={30} />} />)}</Card></View> : null}
+          {pack.items.length ? <View><H2 style={{ padding: 4, paddingBottom: 8 }}>{pack.title}</H2><Card style={{ paddingVertical: 6, paddingHorizontal: 16 }}>{pack.items.map(({ o, n: x }) => <Tick key={o.key + x.t} t={x.t} sub={o.title} on={x.on} onPress={() => tickNeed(o, x.t)} right={<Faces e={o} s={30} />} />)}</Card></View> : null}
           {tomorrow.length ? <View style={{ gap: 6 }}><H2 style={{ padding: 4, paddingBottom: 2 }}>Tomorrow</H2>{tomorrow.map((e) => <EventRow key={e.key} e={e} onPress={() => openEvent(e)} />)}</View> : null}
         </View></View>
       </Page>

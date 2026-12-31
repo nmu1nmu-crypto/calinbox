@@ -4,6 +4,7 @@
  */
 import type { Draft, IconName, Person, Who } from './types';
 import { chatParts, type ChatPart } from './chat';
+import { setFor } from './who';
 import { DOW, MON, diff, dow, hhmm, mins, plus, valid, ymd } from './dates';
 
 export interface Ctx {
@@ -405,12 +406,16 @@ export const findNeeds = (text: string): string[] => {
 
 // ---------------------------------------------------------------- who it's for
 const PETS = /\b(?:vets?|veterinary|groom(?:er|ers|ing)|kennels?|cattery|flea|worming|pupp(?:y|ies)|kittens?|dogs?|cats?|pets?)\b/i;
-export const findKid = (text: string, ctx: Ctx): { kid: Who; sure: boolean; pet?: boolean } => {
+const BOTH = /\bboth (?:of )?(?:the |my |our |your )?(?:kids|children|boys|girls)\b/i;
+export const findKid = (text: string, ctx: Ctx): { kid: Who; also?: string[]; sure: boolean; pet?: boolean } => {
   const kids = ctx.people.filter((p) => p.kind === 'child');
   const named = ctx.people.filter((p) => p.name && new RegExp(`\\b${p.name.replace(/[^\w ]/g, '')}\\b`, 'i').test(text) && !new RegExp(`\\b${p.name}(?:'s)? (?:\\d+\\w+ )?(?:birthday|party)`, 'i').test(text));
   const c = named.filter((p) => p.kind !== 'adult');
   if (c.length === 1) return { kid: c[0].id, sure: true };
-  if (c.length > 1) return { kid: 'all', sure: true };
+  if (c.length > 1) return { ...setFor(c.map((p) => p.id)), sure: true };
+  if (kids.length === 2 && BOTH.test(text)) return { ...setFor(kids.map((p) => p.id)), sure: true };
+  // "Party on Saturday, Mark and Sarah": two grown-ups by name. One alone is more often the sender.
+  if (named.length > 1) return { ...setFor(named.map((p) => p.id)), sure: true };
   // "The vet visits Year 2" is about school, not the family's own dog.
   const pets = ctx.people.filter((p) => p.kind === 'pet');
   if (pets.length && PETS.test(text) && !/\b(?:school|pupils?|assembly|year \d|reception|trip)\b/i.test(text)) {
@@ -453,7 +458,7 @@ const one = (text: string, ctx: Ctx, ref: string, subject: string, whole: string
     ...blank(date), title: kind.title, icon: kind.icon, endDate: main?.endDate, start: times.start, end: times.end,
     allDay: !times.start && (kind.allDay || !!main?.endDate),
     place: findPlace(text, [...spans, ...times.spans]), needs: findNeeds(text).map((t) => ({ t, on: false })),
-    kid: kid.kid, who: '', repeat: rep,
+    kid: kid.kid, also: kid.also, who: '', repeat: rep,
     cancelled: /\b(?:cancelled|canceled|called off|not going ahead|won't be (?:any )?\w+ (?:on|this)|no (?:training|swimming|club|practice|session|match|lesson)s? (?:this|on|tomorrow|today|next))\b/i.test(whole === text ? text : text + ' '),
     notes: [],
   };
@@ -540,15 +545,16 @@ export const applyNote = (d: Draft, note: string, ctx: Ctx): { draft: Draft; sai
     out.allDay = false;
   }
   if (/\ball day\b/i.test(right)) { out.allDay = true; out.start = out.end = ''; said.push('time'); }
-  const p = ctx.people.find((x) => new RegExp(`\\b(?:${[x.name, x.label].filter(Boolean).join('|')})\\b`, 'i').test(right));
-  if (p) { if (p.kind === 'adult' && !/\bfor\b/i.test(right)) { out.who = p.id; said.push('who’s taking it'); } else { out.kid = p.id; said.push('who it’s for'); } }
-  else if (/\b(?:everyone|all of us|whole family)\b/i.test(right)) { out.kid = 'all'; said.push('who it’s for'); }
+  const who = ctx.people.filter((x) => new RegExp(`\\b(?:${[x.name, x.label].filter(Boolean).join('|')})\\b`, 'i').test(right)), p = who[0], kids = ctx.people.filter((x) => x.kind === 'child');
+  if (p) { if (who.length === 1 && p.kind === 'adult' && !/\bfor\b/i.test(right)) { out.who = p.id; said.push('who’s taking it'); } else { Object.assign(out, setFor(who.map((x) => x.id))); said.push('who it’s for'); } }
+  else if (kids.length > 1 && BOTH.test(right)) { Object.assign(out, setFor(kids.map((x) => x.id))); said.push('who it’s for'); }
+  else if (/\b(?:everyone|all of us|whole family)\b/i.test(right)) { Object.assign(out, setFor(['all'])); said.push('who it’s for'); }
   const place = findPlace(right, [...days, ...t]); if (place) { out.place = place; said.push('place'); }
   const call = right.match(/\b(?:call it|it'?s called|name(?: it)?(?: is)?|rename (?:it )?to)\s+(.+)$/i); if (call) { out.title = clean(call[1]); out.icon = iconFor(out.title); said.push('name'); }
   const needs = /\b(?:bring|needs?|pack)\b/i.test(right) ? findNeeds(right).filter((x) => !d.needs.some((y) => y.t.toLowerCase() === x.toLowerCase())) : [];
   if (needs.length) { out.needs = [...d.needs, ...needs.map((x) => ({ t: x, on: false }))]; said.push('things to bring'); }
   if (!said.length) return { draft: d, said: 'I couldn’t work that one out. You can change the details below.' };
   if (days[0]) out.notes = d.notes.filter((x) => !/Check the date|already passed/.test(x));
-  if (p || out.kid !== d.kid) out.notes = out.notes.filter((x) => x !== 'Who is this for?');
+  if (p || said.includes('who it’s for')) out.notes = out.notes.filter((x) => x !== 'Who is this for?');
   return { draft: out, said: 'Changed the ' + said.join(' and ') + '.' };
 };

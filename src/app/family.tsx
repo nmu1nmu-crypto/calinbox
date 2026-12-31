@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import type { Hair, Person, Pet } from '../core/types';
 import { endChildSignIn, hasServer, invite } from '../data/remote';
+import { forIds, isFor, setFor } from '../core/who';
 import { get, patch, people, put, remove, rows, say, set, uid, useStore } from '../data/store';
 import { pickAvatar } from '../platform/avatar';
 import { shareText } from '../platform/share';
@@ -24,7 +25,7 @@ export default function Family() {
   const save = (x: Partial<Person>) => patch('people', id, x);
   const color = (c: string) => { const other = all.find((x) => x.id !== id && x.color === c); if (other && p) patch('people', other.id, { color: p.color }); save({ color: c }); };
   const close = () => { setOpen(false); if (p && !p.name.trim() && p.id !== s.me) remove('people', [p.id]); };
-  const drop = () => { setOpen(false); const uses = rows(s, 'events').filter((e) => e.kid === id || e.who === id || e.back === id); put('events', uses.map((e) => ({ ...e, kid: e.kid === id ? 'all' : e.kid, who: e.who === id ? '' : e.who, back: e.back === id ? '' : e.back }))); remove('chores', rows(s, 'chores').filter((c) => c.personId === id).map((c) => c.id)); remove('people', [id]); };
+  const drop = () => { setOpen(false); const uses = rows(s, 'events').filter((e) => isFor(e, id) || e.who === id || e.back === id); put('events', uses.map((e) => ({ ...e, ...(isFor(e, id) ? setFor(forIds(e).filter((x) => x !== id)) : {}), who: e.who === id ? '' : e.who, back: e.back === id ? '' : e.back }))); remove('chores', rows(s, 'chores').filter((c) => c.personId === id).map((c) => c.id)); remove('people', [id]); };
   const send = async () => { const r = await invite(id, p?.kind === 'child' && sure); if (!r.code) return say(r.error || 'Something went wrong. Please try again.'); const code = r.code.slice(0, 5) + ' ' + r.code.slice(5); await shareText(`Join our family on ${BRAND.name}. Install the app, sign in, then type this invite: ${code}. It works once and lasts 7 days.`); };
   const end = async () => { setBusy(true); const e = await endChildSignIn(id); setBusy(false); setTeen(''); say(e || `${p?.name}’s sign-in has ended`); };
   const ok = all.length > 0 && all.every((x) => x.name.trim());

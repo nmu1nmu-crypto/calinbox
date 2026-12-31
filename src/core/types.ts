@@ -38,6 +38,7 @@ export interface Need { t: string; on: boolean }
 export interface Override {
   skip?: boolean;
   who?: Who; back?: Who;
+  kid?: Who; also?: ID[];
   title?: string; start?: string; end?: string; place?: string; date?: string;
   done?: string[];
 }
@@ -49,6 +50,7 @@ export interface CalEvent extends Row {
   end: string;
   place: string;
   kid: Who;              // whose event it is
+  also?: ID[];           // anyone else it is for, see who.ts
   who: Who;              // who takes them
   back: Who;             // who brings them back
   icon: IconName;
@@ -84,7 +86,7 @@ export const TABLES: TableName[] = ['people', 'events', 'messages', 'shopping', 
 /** What the reader found in one message. */
 export interface Draft {
   title: string; date: string; endDate?: string; start: string; end: string; allDay: boolean;
-  place: string; kid: Who; who: Who; icon: IconName; needs: Need[]; repeat: Repeat;
+  place: string; kid: Who; also?: ID[]; who: Who; icon: IconName; needs: Need[]; repeat: Repeat;
   /** The message says something is off. */
   cancelled: boolean;
   /** Things a parent should look at, in plain words. */

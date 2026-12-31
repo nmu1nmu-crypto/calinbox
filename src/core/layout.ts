@@ -1,5 +1,6 @@
 import type { Occ, Person, Who } from './types';
 import { clock, mins } from './dates';
+import { forIds, going, isFor, list as names } from './who';
 
 /** Day scale: one point a minute, with three or more empty hours folded into one short band. */
 export const dayAxis = (list: Pick<Occ, 'start' | 'end'>[]) => {
@@ -33,7 +34,7 @@ export interface Ask { key: string; col: number; top: number; h: number; person:
 const MIN = 44;
 /** Who gets a column. A pet only has one on days it has a plan, and in a big family whoever is busy comes first. */
 export const columns = (list: Occ[], people: Person[], max = Infinity) => {
-  const busy = (p: Person) => list.some((e) => [e.kid, e.who, e.back].includes(p.id)), show = people.filter((p) => p.kind !== 'pet' || busy(p));
+  const busy = (p: Person) => list.some((e) => isFor(e, p.id) || e.who === p.id || e.back === p.id), show = people.filter((p) => p.kind !== 'pet' || busy(p));
   return show.length <= max ? show : [...show].sort((a, b) => Number(busy(b)) - Number(busy(a))).slice(0, max).sort((a, b) => a.order - b.order);
 };
 
@@ -47,13 +48,15 @@ export const lanes = (list: Occ[], people: Person[]) => {
   for (const e of list) {
     if (!e.start) continue;
     const a = mins(e.start), b = Math.max(mins(e.end), a + 15);
-    if (!col.has(e.kid)) { put(e.key, 0, n, a, b, e.title, clock(e.start) + (e.who ? ', ' + name(e.who) : ''), 'all', e); continue; }
-    put(e.key, col.get(e.kid)!, 1, a, b, e.title, clock(e.start), e.kid, e);
-    const kid = people.find((p) => p.id === e.kid)!;
-    if (kid.kind === 'adult') continue;
-    if (e.who && col.has(e.who)) put(e.key + 'w', col.get(e.who)!, 1, a, b, 'Takes ' + kid.name, clock(e.start), e.who, e);
-    if (e.back && e.back !== e.who && col.has(e.back)) put(e.key + 'b', col.get(e.back)!, 1, b, Math.min(b + MIN, 1439), 'Gets ' + kid.name, clock(e.end || e.start), e.back, e);
-    if (!e.who) for (const p of people) if (p.kind === 'adult') asks.push({ key: e.key + p.id, col: col.get(p.id)!, top: ax.y(a), h: Math.max(MIN, ax.y(b) - ax.y(a)), person: p, occ: e, leg: 'who' });
+    const mine = forIds(e).filter((x) => col.has(x)), { taken, alone } = going(e, people);
+    if (!mine.length) { put(e.key, 0, n, a, b, e.title, clock(e.start) + (e.who ? ', ' + name(e.who) : ''), 'all', e); continue; }
+    // A plan for two people shows in both their columns.
+    mine.forEach((x, k) => put(e.key + (k ? '+' + x : ''), col.get(x)!, 1, a, b, e.title, clock(e.start), x, e));
+    if (!taken.length) continue;
+    const them = names(taken.map((p) => p.name));
+    if (e.who && col.has(e.who) && !mine.includes(e.who)) put(e.key + 'w', col.get(e.who)!, 1, a, b, 'Takes ' + them, clock(e.start), e.who, e);
+    if (e.back && e.back !== e.who && col.has(e.back) && !mine.includes(e.back)) put(e.key + 'b', col.get(e.back)!, 1, b, Math.min(b + MIN, 1439), 'Gets ' + them, clock(e.end || e.start), e.back, e);
+    if (!e.who && alone) for (const p of people) if (p.kind === 'adult') asks.push({ key: e.key + p.id, col: col.get(p.id)!, top: ax.y(a), h: Math.max(MIN, ax.y(b) - ax.y(a)), person: p, occ: e, leg: 'who' });
   }
   // Anything that would sit on top of something else in its column shares the width instead.
   const hit = (x: Lane, y: Lane) => x.top < y.top + y.h && y.top < x.top + x.h && x.col < y.col + y.span && y.col < x.col + x.span;

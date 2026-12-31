@@ -4,9 +4,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Occ, Override, Who } from '../core/types';
 import { clock, dayShort, when } from '../core/dates';
 import { expand } from '../core/recur';
-import { adults, askLift, askable, asksFor, changeOcc, deleteOcc, first, isKid, label, log, put, rows, say, setDriver, stamp, tickNeed, uid, useStore } from '../data/store';
+import { forIds, going, noDriver } from '../core/who';
+import { adults, askLift, askable, asksFor, changeOcc, deleteOcc, everybody, first, forName, isKid, label, log, people, put, rows, say, setDriver, stamp, tickNeed, uid, useStore } from '../data/store';
 import { R, T, pale } from './theme';
-import { Back, Btn, Card, Face, Field, H1, H2, Icon, IconBtn, Input, LinkBtn, Page, PickWho, Sheet, Small, Tap, Tick, Txt, colorOf, row } from './kit';
+import { Back, Btn, Card, Face, Faces, Field, H1, H2, Icon, IconBtn, Input, LinkBtn, Page, PickFor, PickWho, Sheet, Small, Tap, Tick, Txt, colorOf, paleFor, row } from './kit';
 import { AskCard } from './AskCard';
 import { DateField } from './DateField';
 import { REPEATS } from './ReviewForm';
@@ -18,12 +19,14 @@ export function EventView({ id, day, onClose: leave, panel }: { id: string; day:
   // Found by its original date, so it is still here after being moved to another day.
   const at = e?.overrides?.[day]?.date || day, o: Occ | undefined = e && !e.deleted ? expand([e, ...rows(s, 'events').filter((x) => x.closed && x.id !== id)], at, at).find((x) => x.id === id && x.day === day) || expand([e], e.date, e.date).find((x) => x.id === id) : undefined;
   if (!o) return <Page><H1>This event was removed</H1><Btn t="Back" onPress={leave} /></Page>;
-  const kid = s.t.people[o.kid], c = kid ? pale(kid.color) : T.everyone, many = o.repeat !== 'none', chat = rows(s, 'messages').filter((m) => m.eventId === id && m.day === o.day).sort((a, b) => a.at.localeCompare(b.at));
-  const lifts = (!!kid && kid.kind !== 'adult') || !!o.who;
+  const c = paleFor(s.t.people, o, T.everyone), g = going(o, people(s)), many = o.repeat !== 'none', chat = rows(s, 'messages').filter((m) => m.eventId === id && m.day === o.day).sort((a, b) => a.at.localeCompare(b.at));
+  const lifts = g.alone || !!o.who;
   const child = isKid(s), helpers = askable(s), asked = (['who', 'back'] as const).flatMap((l) => (o[l] ? [] : asksFor(s, o, l).filter((a) => a.state !== 'yes')));
   const send = () => { const t = msg.trim(); if (!t) return; put('messages', [{ id: uid(), eventId: id, day: o.day, personId: s.me, t, at: stamp() }]); setMsg(''); };
   const save = (every: boolean) => {
     if (!edit) return; const before = s.t.events[id], p = { ...edit }; if (every) delete p.date;
+    const now = { kid: p.kid ?? o.kid, also: p.also };
+    if (forIds(now).join() === forIds(o).join()) { delete p.kid; delete p.also; } else if (noDriver(now, people(s))) { p.who = ''; p.back = ''; }
     changeOcc(o, p, every); const moved = (p.date && p.date !== o.date) || (p.start !== undefined && p.start !== o.start);
     log(moved ? `${first(s, s.me)} moved ${o.title}` : `${first(s, s.me)} changed ${o.title}`, `${dayShort(p.date || o.date)}${p.start || o.start ? ' at ' + clock(p.start || o.start) : ''}, was ${when(o)}`);
     say(every ? 'Every date changed' : 'Saved', () => put('events', [before])); setEdit(null); setAsk('');
@@ -36,8 +39,9 @@ export function EventView({ id, day, onClose: leave, panel }: { id: string; day:
       <Page tabs={panel} pad={0} foot={<View style={[row, { gap: 8 }]}><Input value={msg} onChangeText={setMsg} onSubmitEditing={send} submitBehavior="submit" accessibilityLabel="Message the family" placeholder="Message the family…" style={{ flex: 1, minWidth: 0 }} /><Tap accessibilityLabel="Send" onPress={send} style={{ width: 54, height: 52, borderRadius: R, backgroundColor: T.ink, alignItems: 'center', justifyContent: 'center' }}><Icon n="send" c="#fff" /></Tap></View>}>
         <View style={{ backgroundColor: c, borderBottomLeftRadius: R, borderBottomRightRadius: R, marginTop: -(Math.max(i.top, 12) + 8), paddingTop: Math.max(i.top, 12) + 4, paddingHorizontal: 20, paddingBottom: 22, gap: 8, overflow: 'hidden' }}>
           <View aria-hidden style={{ position: 'absolute', right: -14, bottom: 20, opacity: 0.25 }}><Icon n={o.icon} s={130} /></View>
-          <View style={[row, { justifyContent: 'space-between' }]}>{panel ? <IconBtn n="x" label="Close" onPress={leave} style={{ marginLeft: -10 }} /> : <Back onPress={leave} />}<LinkBtn t="Edit" onPress={() => setEdit({ title: o.title, date: o.date, start: o.start, end: o.end, place: o.place })} /></View>
+          <View style={[row, { justifyContent: 'space-between' }]}>{panel ? <IconBtn n="x" label="Close" onPress={leave} style={{ marginLeft: -10 }} /> : <Back onPress={leave} />}<LinkBtn t="Edit" onPress={() => setEdit({ title: o.title, date: o.date, start: o.start, end: o.end, place: o.place, kid: o.kid, also: o.also || [] })} /></View>
           <H1 size={38}>{o.title}</H1><Txt s={18} w={600}>{when(o)}</Txt>
+          <View style={[row, { gap: 8 }]} accessible accessibilityLabel={`For ${forName(s, o)}`}><Faces e={o} s={34} max={5} /><Txt w={600} style={{ flex: 1 }}>{forName(s, o)}</Txt></View>
           <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>{o.place ? <Tap accessibilityLabel={`Open ${o.place} in maps`} onPress={map} style={[row, { gap: 8, minHeight: 46, borderRadius: R, backgroundColor: '#fff', paddingHorizontal: 16 }]}><Icon n="pin" s={20} /><Txt w={600}>{o.place}</Txt></Tap> : null}{many ? <Txt s={14} w={600}>{REPEATS.find((r) => r.k === o.repeat)?.t}</Txt> : null}</View>
         </View>
         <View style={{ paddingHorizontal: 18, gap: 14 }}>
@@ -64,6 +68,7 @@ export function EventView({ id, day, onClose: leave, panel }: { id: string; day:
           <Field label="Event"><Input value={edit.title} onChangeText={(title) => setEdit({ ...edit, title })} /></Field>
           <Field label="Date"><DateField label="Date" mode="date" value={edit.date || ''} onChange={(date) => setEdit({ ...edit, date })} /></Field>
           {o.start ? <View style={{ flexDirection: 'row', gap: 10 }}><Field label="Starts" style={{ flex: 1 }}><DateField label="Starts" mode="time" value={edit.start || ''} onChange={(start) => setEdit({ ...edit, start })} /></Field><Field label="Ends" style={{ flex: 1 }}><DateField label="Ends" mode="time" value={edit.end || ''} missing={bad} onChange={(end) => setEdit({ ...edit, end })} /></Field></View> : null}
+          <Field label="Who’s it for?"><PickFor ids={everybody(s)} value={{ kid: edit.kid ?? o.kid, also: edit.also }} onChange={(f) => setEdit({ ...edit, ...f })} /></Field>
           <Field label="Place"><Input value={edit.place} onChangeText={(place) => setEdit({ ...edit, place })} /></Field>
           <Btn t="Save" disabled={bad} onPress={() => (many ? setAsk('save') : save(false))} />
           <View style={{ alignItems: 'center' }}><LinkBtn t="Remove event" c={T.red} onPress={() => { if (many) setAsk('delete'); else { deleteOcc(o, true); leave(); } }} /></View>

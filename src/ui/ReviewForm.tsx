@@ -3,10 +3,11 @@ import { Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { InboxItem, Repeat, Who } from '../core/types';
 import { warnFor } from '../core/clash';
+import { going } from '../core/who';
 import { applyNote, iconFor } from '../core/parse';
-import { adults, approve, discard, kids, matchCancelled, occ, patchItem, people, pets, ready, useLive, useStore } from '../data/store';
-import { R, T, pale } from './theme';
-import { Btn, Card, Field, H1, IconBtn, Input, LinkBtn, Page, PickWho, Small, Toggle, Txt, Warn, row } from './kit';
+import { adults, approve, discard, everybody, matchCancelled, occ, patchItem, people, ready, useLive, useStore } from '../data/store';
+import { R, T } from './theme';
+import { Btn, Card, Field, H1, IconBtn, Input, LinkBtn, Page, PickFor, PickWho, Small, Toggle, Txt, Warn, paleFor, row } from './kit';
 import { DateField } from './DateField';
 
 export const REPEATS: { k: Repeat; t: string }[] = [{ k: 'none', t: 'Once' }, { k: 'weekly', t: 'Every week' }, { k: 'term', t: 'Weekly in term time' }, { k: 'fortnight', t: 'Every 2 weeks' }, { k: 'quarter', t: 'Every 3 months' }];
@@ -15,7 +16,7 @@ export function ReviewForm({ id, onClose: leave, panel }: { id: string; onClose:
   const s = useStore(), { busy, today } = useLive(), i = s.inbox.find((x) => x.id === id), inset = useSafeAreaInsets();
   const [note, setNote] = useState(''), [said, setSaid] = useState(''), [need, setNeed] = useState('');
   if (!i) return <Page><H1>All done</H1><Btn t="Back to inbox" onPress={leave} /></Page>;
-  const up = (p: Partial<InboxItem>) => patchItem(i.id, p), ok = ready(i), kid = s.t.people[i.kid], c = kid ? pale(kid.color) : T.everyone;
+  const up = (p: Partial<InboxItem>) => patchItem(i.id, p), ok = ready(i), g = going(i, people(s)), c = paleFor(s.t.people, i, T.everyone);
   const warn = i.cancelled ? '' : warnFor(i, i.date ? occ(s, i.date, i.date) : [], busy, people(s), { fromMail: i.src.startsWith('Email') });
   const fix = () => { const r = applyNote(i, note, { today, people: people(s) }); up(r.draft); setSaid(r.said); if (r.draft !== i) setNote(''); };
   const addNeed = () => { const t = need.trim(); if (t && !i.needs.some((n) => n.t.toLowerCase() === t.toLowerCase())) up({ needs: [...i.needs, { t, on: false }] }); setNeed(''); };
@@ -37,8 +38,8 @@ export function ReviewForm({ id, onClose: leave, panel }: { id: string; onClose:
         <Card><Toggle label="All day" on={i.allDay} last onPress={() => up({ allDay: !i.allDay })} /></Card>
         {i.allDay ? <Field label="Last day (if it’s more than one)"><DateField label="Last day" mode="date" value={i.endDate || i.date} onChange={(endDate) => up({ endDate: endDate > i.date ? endDate : undefined })} /></Field>
           : <View style={{ flexDirection: 'row', gap: 10 }}><Field label="Starts" style={{ flex: 1 }}><DateField label="Starts" mode="time" value={i.start} missing={!i.start} onChange={(start) => up({ start })} /></Field><Field label="Ends" style={{ flex: 1 }}><DateField label="Ends" mode="time" value={i.end} missing={!i.end || i.end <= i.start} onChange={(end) => up({ end })} /></Field></View>}
-        <Field label="Who’s it for?"><PickWho h={76} ids={[...kids(s).map((p) => p.id), ...pets(s).map((p) => p.id), ...adults(s).map((p) => p.id), 'all']} value={i.kid} onChange={(k) => up({ kid: k, notes: i.notes.filter((x) => x !== 'Who is this for?') })} /></Field>
-        {kid?.kind !== 'adult' ? <Field label="Who’s taking this?"><PickWho ids={drivers} value={i.who} onChange={(w) => up({ who: w === i.who ? '' : w })} /></Field> : null}
+        <Field label="Who’s it for?"><PickFor ids={everybody(s)} value={i} onChange={(f) => up({ ...f, notes: i.notes.filter((x) => x !== 'Who is this for?') })} /></Field>
+        {g.taken.length || !g.all.length ? <Field label="Who’s taking this?"><PickWho ids={drivers} value={i.who} onChange={(w) => up({ who: w === i.who ? '' : w })} /></Field> : null}
         <Field label="Place"><Input value={i.place} onChangeText={(place) => up({ place })} /></Field>
         <Field label="Repeats"><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{REPEATS.map((r) => <Small key={r.k} t={r.t} tone={i.repeat === r.k ? 'ink' : 'fog'} onPress={() => up({ repeat: r.k })} />)}</View></Field>
         <View style={{ gap: 8 }}><Txt w={600}>Bring or do</Txt>

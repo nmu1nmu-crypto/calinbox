@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CalEvent, Occ, Person, Pet, Who } from '../core/types';
 import { clock } from '../core/dates';
 import { BRAND } from '../brand';
-import { useStore } from '../data/store';
+import { forIds, going, list, toggleFor, type For } from '../core/who';
+import { people as family, useStore } from '../data/store';
 import { EASE, R, T, font, pale } from './theme';
 import { READ, useRail, useWide } from './wide';
 import { HAIR, ICONS, MARK, STAR, type IconKey } from './paths';
@@ -117,29 +118,43 @@ export const Seg = <K extends string>({ items, value, onChange }: { items: { k: 
 };
 
 /** Who's taking this: big faces to tap. */
-export const PickWho = ({ ids, value, onChange, h = 92 }: { ids: Who[]; value: Who; onChange: (w: Who) => void; h?: number }) => {
+export const PickWho = ({ ids, value, onChange, h = 92 }: { ids: Who[]; value: Who | Who[]; onChange: (w: Who) => void; h?: number }) => {
   const s = useStore();
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{ids.map((id) => { const p = s.t.people[id], on = id === value; return (
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{ids.map((id) => { const p = s.t.people[id], on = Array.isArray(value) ? value.includes(id) : id === value; return (
     <Tap key={id} onPress={() => onChange(id)} aria-pressed={on} accessibilityState={{ selected: on }} style={[center, { flexGrow: 1, flexBasis: 92, height: h, borderRadius: R, borderWidth: 3, borderColor: on ? T.ink : 'transparent', backgroundColor: p ? pale(p.color) : T.fog, gap: 4 }]}><Face id={id} s={h > 80 ? 44 : 32} /><Txt s={15} w={700} numberOfLines={1}>{id === 'all' ? 'Everyone' : id === 'car' ? 'Carpool' : p?.label || p?.name}</Txt></Tap>
   ); })}</View>;
 };
 
+/** Who it's for: tap as many faces as you like. */
+export const PickFor = ({ ids, value, onChange, h = 76 }: { ids: Who[]; value: For; onChange: (f: { kid: Who; also: string[] }) => void; h?: number }) => (
+  <View style={{ gap: 8 }}><Txt s={14} c={T.sub}>Choose one or more</Txt><PickWho h={h} ids={[...ids, 'all']} value={forIds(value)} onChange={(id) => onChange(toggleFor(value, id, ids))} /></View>
+);
+/** Faces of everyone it's for, overlapping when there are several. */
+export const Faces = ({ e, s = 34, max = 3 }: { e: For; s?: number; max?: number }) => {
+  const ids = forIds(e), more = ids.length - max;
+  return <View style={row}>{ids.slice(0, max).map((id, k) => <View key={id} style={{ marginLeft: k ? -s * 0.3 : 0 }}><Face id={id} s={s} /></View>)}{more > 0 ? <Txt s={14} w={700} style={{ marginLeft: 4 }}>+{more}</Txt> : null}</View>;
+};
+/** One person's plan is in their colour. A plan for several is in the shared colour. */
+export const colorFor = (people: Record<string, Person>, e: For) => (forIds(e).length > 1 ? T.everyone : colorOf(people, e.kid));
+export const paleFor = (people: Record<string, Person>, e: For, shared: string = T.fog) => (forIds(e).length > 1 || !people[e.kid] ? shared : pale(people[e.kid].color));
+
 export const colorOf = (people: Record<string, Person>, id: Who) => people[id]?.color || T.everyone;
 
 export const whoLine = (s: ReturnType<typeof useStore>, e: CalEvent) => {
-  const n = (id: Who) => s.t.people[id]?.label || s.t.people[id]?.name || (id === 'car' ? 'Carpool' : ''), kid = s.t.people[e.kid];
-  if (!e.start && !e.who) return kid ? kid.name + ', all day' : 'All day';
-  if (!kid) return e.who ? n(e.who) : 'Everyone';
-  if (kid.kind === 'adult') return kid.name;
-  if (kid.kind === 'pet') return `${kid.name}, ${e.who ? n(e.who) + (e.who === 'car' ? '' : ' taking') : 'nobody taking yet'}`;
-  return `${kid.name}, ${e.who ? n(e.who) + (e.who === 'car' ? '' : ' driving') : 'no driver yet'}`;
+  const n = (id: Who) => s.t.people[id]?.label || s.t.people[id]?.name || (id === 'car' ? 'Carpool' : ''), g = going(e, family(s)), names = list(g.all.map((p) => p.name));
+  if (!e.start && !e.who) return names ? names + ', all day' : 'All day';
+  if (!names) return e.who ? n(e.who) : 'Everyone';
+  if (!g.taken.length || (!g.alone && (!e.who || g.all.some((p) => p.id === e.who)))) return names;
+  const pet = g.taken.every((p) => p.kind === 'pet');
+  return `${names}, ${e.who ? n(e.who) + (e.who === 'car' ? '' : pet ? ' taking' : ' driving') : pet ? 'nobody taking yet' : 'no driver yet'}`;
 };
 export const EventRow = ({ e, onPress }: { e: Occ; onPress: () => void }) => {
-  const s = useStore(), c = colorOf(s.t.people, e.kid);
+  const s = useStore(), c = colorFor(s.t.people, e);
   return (
-    <Tap onPress={onPress} accessibilityLabel={`${e.title}, ${e.start ? clock(e.start) : 'all day'}, ${whoLine(s, e)}`} style={[row, { gap: 12, minHeight: 60, borderRadius: 12, backgroundColor: s.t.people[e.kid] ? pale(c) : T.fog, paddingVertical: 8, paddingLeft: 10, paddingRight: 14 }]}>
+    <Tap onPress={onPress} accessibilityLabel={`${e.title}, ${e.start ? clock(e.start) : 'all day'}, ${whoLine(s, e)}`} style={[row, { gap: 12, minHeight: 60, borderRadius: 12, backgroundColor: paleFor(s.t.people, e), paddingVertical: 8, paddingLeft: 10, paddingRight: 14 }]}>
       <View style={[center, { width: 36, height: 36, borderRadius: 10, backgroundColor: c }]}><Icon n={e.icon} s={22} /></View>
       <View style={{ flex: 1 }}><Txt s={17} w={700} l={1.2}>{e.title}</Txt><Txt s={14} w={500}>{whoLine(s, e)}</Txt></View>
+      {forIds(e).length > 1 ? <Faces e={e} s={28} /> : null}
       <Txt s={15} w={600}>{e.start ? clock(e.start) : 'All day'}</Txt>
     </Tap>
   );

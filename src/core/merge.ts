@@ -56,7 +56,7 @@ export const merge = (ai: AiEvent[], raw: string, ctx: Ctx): Draft[] => {
     const place = str(e.place, 80); if (place && inText(place) && (!d.place || place.length > d.place.length)) d.place = place;
     const extra = (Array.isArray(e.bring) ? e.bring : []).map((x) => str(x, 40)).filter((x) => x && inText(x) && !d.needs.some((n) => words(x).some((w) => n.t.toLowerCase().includes(w))));
     d.needs = [...d.needs, ...extra.map((t) => ({ t: t.charAt(0).toUpperCase() + t.slice(1), on: false }))].slice(0, 8);
-    if (!near) { const k = findKid(text, ctx); d.kid = k.kid; }
+    if (!near) { const k = findKid(text, ctx); d.kid = k.kid; d.also = k.also; }
     if (e.cancelled === true && /cancel|called off|not going ahead|no longer/i.test(low)) d.cancelled = true;
     d.allDay = !d.start && (d.allDay || !!d.endDate);
     if (!out.some((x) => x.date === d.date && x.start === d.start && x.title === d.title)) out.push(d);

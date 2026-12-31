@@ -24,11 +24,12 @@ beforeAll(async () => {
   await db.exec(readFileSync('supabase/migrations/20261227150000_init.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261228090000_message_alerts.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261229140000_children_lifts_plans.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261231090000_plans_for_several.sql', 'utf8'));
   famA = (await as(A, 'select * from create_family()'))[0].id; famB = (await as(B, 'select * from create_family()'))[0].id;
   await put(A, famA, 'people', 'mark', { name: 'Mark', kind: 'adult', label: 'Dad', color: '#86B8FF', userId: A, photo: 'x/mark.jpg' });
   await put(A, famA, 'people', 'sarah', { name: 'Sarah', kind: 'adult', label: 'Mum', color: '#FF9C86' });
   await put(A, famA, 'people', 'leo', { name: 'Leo', kind: 'child', label: '', color: '#FFCF4A' });
-  await put(A, famA, 'events', 'swim', { title: 'Swimming', date: '2099-01-13', start: '16:30', end: '17:30', place: 'Leisure Centre', kid: 'leo', who: '', repeat: 'none', needs: [{ t: 'Towel', on: false }], src: 'WhatsApp, U10', overrides: { '2099-01-13': { place: 'Secret pool', who: 'mark' } } });
+  await put(A, famA, 'events', 'swim', { title: 'Swimming', date: '2099-01-13', start: '16:30', end: '17:30', place: 'Leisure Centre', kid: 'leo', also: ['mark'], who: '', repeat: 'none', needs: [{ t: 'Towel', on: false }], src: 'WhatsApp, U10', overrides: { '2099-01-13': { place: 'Secret pool', who: 'mark' } } });
   await db.query(`insert into mail (family_id, subject, body) values ($1, 'Newsletter', 'text')`, [famA]);
 }, 60000);
 
@@ -116,7 +117,7 @@ describe('sitter links', () => {
   it('show initials, times and what to bring, and nothing private', async () => {
     const tok = (await as(A, 'select create_sitter_link(24, true, false) t'))[0].t;
     const p = (await as(null, 'select sitter_plan($1) p', [tok]))[0].p, s = JSON.stringify(p);
-    expect(p.events.find((e: any) => e.id === 'swim')).toMatchObject({ title: 'Swimming', place: '', needs: [{ t: 'Towel' }] });
+    expect(p.events.find((e: any) => e.id === 'swim')).toMatchObject({ title: 'Swimming', kid: 'leo', also: ['mark'], place: '', needs: [{ t: 'Towel' }] });
     for (const x of ['Leisure Centre', 'Secret pool', 'Mark', 'Leo"', 'jpg', 'WhatsApp', famA, A]) expect(s).not.toContain(x);
   });
   it('last 7 days at most', async () => { await expect(as(A, 'select create_sitter_link(200, true, true)')).rejects.toThrow(/7 days/); });

@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { TABLES, type Activity, type Ask, type CalEvent, type ID, type InboxItem, type Occ, type Override, type Person, type Tables, type TableName, type Who } from '../core/types';
 import { clock, dayName, dayShort, diff, localToday, plus } from '../core/dates';
 import { closedDays, expand, onDay } from '../core/recur';
+import { forIds, going, list, noDriver, overlap, type For } from '../core/who';
 import type { Busy } from '../core/clash';
 import type { Link } from '../core/sync';
 import { BRAND } from '../brand';
@@ -115,8 +116,14 @@ export const people = (s: State) => rows(s, 'people').sort((a, b) => a.order - b
 export const adults = (s: State) => people(s).filter((p) => p.kind === 'adult');
 export const pets = (s: State) => people(s).filter((p) => p.kind === 'pet');
 export const kids = (s: State) => people(s).filter((p) => p.kind === 'child');
+/** Everyone a plan can be for, children first. */
+export const everybody = (s: State): ID[] => [...kids(s), ...pets(s), ...adults(s)].map((p) => p.id);
 export const occ = (s: State, from: string, to: string) => expand(rows(s, 'events'), from, to);
 export const label = (s: State, id: Who) => (id === 'all' ? 'Everyone' : id === 'car' ? 'Carpool' : s.t.people[id]?.label || s.t.people[id]?.name || '');
+/** "Leo", "Leo and Mia" or "Everyone". */
+export const forName = (s: State, e: For) => (e.kid === 'all' ? 'Everyone' : list(forIds(e).map((x) => first(s, x)).filter(Boolean)));
+/** The ones being taken, in the middle of a sentence. */
+export const takenName = (s: State, e: For) => { const t = going(e, people(s)).taken; return t.length ? list(t.map((p) => p.name)) : e.kid === 'all' ? 'everyone' : forName(s, e) || 'them'; };
 export const first = (s: State, id: Who) => (id === 'all' ? 'Everyone' : id === 'car' ? 'Carpool' : s.t.people[id]?.name || '');
 /** An older child using their own sign-in. The server holds them to the same limits. */
 export const isKid = (s: State) => s.mode === 'account' && s.t.people[s.me]?.kind === 'child';
@@ -140,7 +147,7 @@ export const changeOcc = (o: Occ, p: Override, every = false) => {
   } else put('events', [{ ...e, overrides: { ...e.overrides, [o.day]: { ...e.overrides?.[o.day], ...p } } }]);
 };
 export const setDriver = (o: Occ, leg: 'who' | 'back', who: Who) => {
-  const s = state, kid = first(s, o.kid);
+  const s = state, kid = takenName(s, o);
   // Whoever takes a child usually brings them back too, so an empty return follows along.
   const p: Override = leg === 'who' && !o.back && who !== 'car' ? { who, back: who } : { [leg]: who };
   const before = s.t.events[o.id];
@@ -161,7 +168,7 @@ export const asksForMe = (s: State, today: string): { a: Ask; o: Occ }[] => {
   const list = occ(s, today, plus(today, 60));
   return mine.flatMap((a) => { const o = list.find((e) => e.id === a.eventId && e.day === a.day); return o && o.date >= today && !o[a.leg] ? [{ a, o }] : []; }).sort((x, y) => (x.o.date + x.o.start).localeCompare(y.o.date + y.o.start));
 };
-export const askLine = (s: State, a: Ask, o: Occ) => `Can you ${a.leg === 'who' ? 'take' : 'collect'} ${o.kid === 'all' ? 'everyone' : first(s, o.kid) || 'them'}?`;
+export const askLine = (s: State, a: Ask, o: Occ) => `Can you ${a.leg === 'who' ? 'take' : 'collect'} ${takenName(s, o)}?`;
 export const askLift = (o: Occ, leg: Ask['leg'], to: ID) => {
   const s = state, old = asksFor(s, o, leg).filter((a) => a.to === to);
   if (old.some((a) => a.state === 'open')) { say(`${label(s, to)} hasn’t answered yet`); return; }
@@ -175,7 +182,7 @@ export const answerAsk = (id: ID, yes: boolean) => {
   const o = asksForMe(s, live.today).find((x) => x.a.id === id)?.o; if (!o) return;
   patch('asks', id, { state: yes ? 'yes' : 'no' });
   if (yes) { setDriver(o, a.leg, s.me); return; }
-  log(`${first(s, s.me)} can’t ${a.leg === 'who' ? 'take' : 'collect'} ${o.kid === 'all' ? 'everyone' : first(s, o.kid)}`, `${o.title}, ${dayShort(o.date)}${o.start ? ' at ' + clock(a.leg === 'who' ? o.start : o.end || o.start) : ''}`);
+  log(`${first(s, s.me)} can’t ${a.leg === 'who' ? 'take' : 'collect'} ${takenName(s, o)}`, `${o.title}, ${dayShort(o.date)}${o.start ? ' at ' + clock(a.leg === 'who' ? o.start : o.end || o.start) : ''}`);
   say(`We’ll let ${label(s, a.from)} know`, () => patch('asks', id, { state: 'open' }));
 };
 export const tickNeed = (o: Occ, t: string) => changeOcc(o, { done: o.needs.filter((n) => (n.t === t ? !n.on : n.on)).map((n) => n.t) });
@@ -208,12 +215,13 @@ export const approve = (id: ID) => {
       return true;
     }
   }
+  const who = noDriver(i, people(s)) ? '' : i.who;
   const ev: Bare<'events'> = {
     id: uid(), title: i.title.trim(), date: i.date, endDate: i.endDate && i.endDate > i.date ? i.endDate : undefined, start: i.allDay ? '' : i.start, end: i.allDay ? '' : i.end,
-    place: i.place.trim(), kid: i.kid, who: i.who, back: i.who === 'car' ? 'car' : i.who, icon: i.icon, needs: i.needs, repeat: i.repeat, closed: closed || undefined, src: i.src.split(',')[0],
+    place: i.place.trim(), kid: i.kid, also: i.kid !== 'all' && i.also?.length ? i.also : undefined, who, back: who, icon: i.icon, needs: i.needs, repeat: i.repeat, closed: closed || undefined, src: i.src.split(',')[0],
   };
   const group = i.src.includes(',') ? i.src.split(',').slice(1).join(',').trim().toLowerCase() : '';
-  set((x) => ({ inbox: x.inbox.filter((y) => y.id !== id), hints: group && [...kids(s), ...pets(s)].some((p) => p.id === i.kid) ? { ...x.hints, [group]: i.kid } : x.hints }));
+  set((x) => ({ inbox: x.inbox.filter((y) => y.id !== id), hints: group && !i.also?.length && [...kids(s), ...pets(s)].some((p) => p.id === i.kid) ? { ...x.hints, [group]: i.kid } : x.hints }));
   put('events', [ev]); dropLater(i);
   log(`${first(s, s.me)} added ${ev.title}`, dayShort(ev.date) + (ev.start ? ' at ' + clock(ev.start) : ''));
   say(`Added for ${dayShort(ev.date)}`, () => { remove('events', [ev.id]); set((x) => ({ inbox: [i, ...x.inbox] })); });
@@ -228,7 +236,7 @@ export const discard = (id: ID) => {
 export const matchCancelled = (s: State, i: InboxItem): Occ | undefined => {
   if (!i.date) return undefined;
   const w = (t: string) => t.toLowerCase().match(/[a-z]{4,}/g) || [], mine = w(i.title);
-  return occ(s, i.date, i.date).find((o) => (i.kid === 'all' || o.kid === i.kid || o.kid === 'all') && w(o.title).some((x) => mine.some((y) => x.slice(0, 5) === y.slice(0, 5))));
+  return occ(s, i.date, i.date).find((o) => overlap(o, i) && w(o.title).some((x) => mine.some((y) => x.slice(0, 5) === y.slice(0, 5))));
 };
 
 // ------------------------------------------------------------------ today

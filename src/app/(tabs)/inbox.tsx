@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { when } from '../../core/dates';
 import { warnFor } from '../../core/clash';
-import { approve, discard, label, matchCancelled, occ, people, ready, useLive, useStore } from '../../data/store';
-import { R, T, pale } from '../../ui/theme';
+import { approve, discard, forName, matchCancelled, occ, people, ready, useLive, useStore } from '../../data/store';
+import { R, T } from '../../ui/theme';
 import { ReviewForm } from '../../ui/ReviewForm';
-import { Btn, Face, H1, H2, Icon, Page, Small, Txt, Warn, center, colorOf, row } from '../../ui/kit';
+import { Btn, Faces, H1, H2, Icon, Page, Small, Txt, Warn, center, paleFor, row } from '../../ui/kit';
 
 export default function Inbox() {
   const s = useStore(), { reading, busy } = useLive(), n = s.inbox.length, all = people(s), wide = useWindowDimensions().width >= 760, [pick, setPick] = useState(''), cur = s.inbox.find((x) => x.id === pick) || s.inbox[0];
@@ -18,10 +18,9 @@ export default function Inbox() {
       {reading ? <View role="status" style={[row, { gap: 14, backgroundColor: T.tint, borderRadius: R, padding: 18 }]}><View style={[center, { width: 48, height: 48, borderRadius: R, backgroundColor: T.ink }]}><Icon n="spark" c="#fff" /></View><View style={{ flex: 1 }}><Txt w={700}>Reading what you shared…</Txt><Txt s={14}>Looking for dates, places and what to bring</Txt></View></View> : null}
       {s.inbox.map((i) => {
         const ok = ready(i), warn = i.cancelled ? '' : warnFor(i, i.date ? occ(s, i.date, i.date) : [], busy, all, { fromMail: i.src.startsWith('Email') }), hit = i.cancelled ? matchCancelled(s, i) : undefined, ask = i.notes.length > 0;
-        const kid = s.t.people[i.kid];
         return (
           <View key={i.id} role="article" style={{ backgroundColor: T.fog, borderRadius: R, overflow: 'hidden', ...(wide && cur?.id === i.id ? { outlineWidth: 2, outlineColor: T.ink, outlineOffset: 2, outlineStyle: 'solid' as const } : {}) }}>
-            <View style={{ backgroundColor: kid ? pale(colorOf(s.t.people, i.kid)) : T.everyone, paddingVertical: 16, paddingHorizontal: 18, flexDirection: 'row', gap: 12 }}>
+            <View style={{ backgroundColor: paleFor(s.t.people, i, T.everyone), paddingVertical: 16, paddingHorizontal: 18, flexDirection: 'row', gap: 12 }}>
               <View style={{ flex: 1 }}><Txt s={13} w={600}>{i.src}</Txt><H2 size={24} style={{ marginTop: 4, marginBottom: 6 }}>{i.title || 'New event'}</H2><Txt s={15} w={600}>{when(i)}</Txt>{i.place ? <Txt s={15} w={500}>{i.place}</Txt> : null}</View>
               <View style={[center, { width: 60, height: 60, borderRadius: R, backgroundColor: '#fff' }]}><Icon n={i.icon} s={34} /></View>
             </View>
@@ -29,7 +28,7 @@ export default function Inbox() {
               {i.needs.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{i.needs.map((x) => <View key={x.t} style={{ backgroundColor: '#fff', borderRadius: 99, paddingVertical: 6, paddingHorizontal: 13 }}><Txt s={14} w={600}>{x.t}</Txt></View>)}</View> : null}
               {i.cancelled ? <Warn t={hit ? `This looks like a cancellation. Approving removes “${hit.title}” that day.` : 'This looks like a cancellation, but it isn’t in your plan. You can discard it.'} /> : null}
               {i.notes.map((x) => <Warn key={x} t={x} />)}{warn ? <Warn t={warn} /> : null}
-              <View style={[row, { gap: 8, flexWrap: 'wrap' }]}><View style={[row, { gap: 8, flexGrow: 1 }]}><Face id={i.kid} s={34} /><Txt w={600}>{label(s, i.kid)}</Txt></View>
+              <View style={[row, { gap: 8, flexWrap: 'wrap' }]}><View style={[row, { gap: 8, flexGrow: 1 }]}><Faces e={i} /><Txt w={600} style={{ flexShrink: 1 }}>{forName(s, i)}</Txt></View>
                 {ok && !(i.cancelled && !hit) ? <><Small tone="white" t="Edit" onPress={() => edit(i.id)} /><Small tone={ask ? 'white' : 'ink'} t="Approve" onPress={() => approve(i.id)} /></> : i.cancelled ? <Small t="Discard" onPress={() => discard(i.id)} /> : <Small t="Check details" onPress={() => edit(i.id)} />}</View>
             </View>
           </View>
