@@ -5,11 +5,14 @@ on:
   workflow_dispatch:
     inputs:
       upload: { description: 'Send it to Google Play internal testing', type: boolean, default: false }
+      from: { description: 'Send the app that an earlier run built, without building again (its run number in the web address)', default: '' }
 permissions:
   contents: read
+  actions: read
 concurrency: { group: android-play, cancel-in-progress: false }
 jobs:
   build:
+    if: inputs.from == ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -60,21 +63,27 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.key.outputs.real == 'true'
         with:
-          name: calinbox-play-${{ github.run_number }}
+          name: calinbox-play
           path: android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 14
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks" ~/.gradle/gradle.properties
+  send:
+    needs: build
+    if: ${{ !cancelled() && ((needs.build.result == 'success' && inputs.upload) || inputs.from != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: calinbox-play, run-id: '${{ inputs.from || github.run_id }}', github-token: '${{ github.token }}' }
       - uses: ruby/setup-ruby@v1
-        if: env.UPLOAD == 'true'
         with: { ruby-version: '3.4' }
       - name: Send it to Google Play
-        if: env.UPLOAD == 'true'
         env:
           FASTLANE_OPT_OUT_USAGE: 1
           SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
         run: |
           gem install fastlane -v '~> 2.229' --no-document
-          fastlane supply --package_name app.calinbox --track internal --release_status "$STATUS" --aab android/app/build/outputs/bundle/release/app-release.aab --skip_upload_metadata true --skip_upload_changelogs true --skip_upload_images true --skip_upload_screenshots true
-      - name: Remove the signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/upload.jks" ~/.gradle/gradle.properties
+          fastlane supply --package_name app.calinbox --track internal --release_status "$STATUS" --aab app-release.aab --skip_upload_metadata true --skip_upload_changelogs true --skip_upload_images true --skip_upload_screenshots true

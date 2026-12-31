@@ -2,7 +2,9 @@
 
 Same process as squareUp365, in the same Play developer account ("High Holly", an organisation account, so there is no 12-tester rule). App ID: `app.calinbox`, permanent once created.
 
-Start **Actions › Android to Google Play** by hand. It builds and signs the app, checks the signature and lists its permissions. With "Send it to Google Play" ticked it also uploads to internal testing.
+Start **Actions › Android to Google Play** by hand. It builds and signs the app, checks the signature and lists its permissions. With "Send it to Google Play" ticked it also uploads to internal testing. To send a build made earlier, give its run number instead; nothing is built again.
+
+Every app change goes to both phones: whenever a commit goes to TestFlight, send the same commit to Google Play internal testing.
 
 ## One-time setup
 
