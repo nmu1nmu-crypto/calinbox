@@ -31,6 +31,8 @@ App builds are started by hand under Actions: "iPhone app" (with iPad and Apple 
 
 "Android to Google Play" makes the signed app for the store. Setup, listing words and Google's questions are in `docs/ANDROID.md`.
 
+Every app change goes to both test tracks from the same commit: TestFlight (made on a Mac) and Google Play internal testing ("Android to Google Play").
+
 ## Server settings that aren't in the code
 
 - The account emails are in `supabase/templates`, written by `node scripts/emails.mjs`. After changing one, paste it into Supabase under Authentication, Emails. People type the code from the email, so the sign-in ones must keep `{{ .Token }}`.
