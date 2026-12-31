@@ -29,6 +29,8 @@ node scripts/try.mjs http://127.0.0.1:8122               # everyday jobs in a br
 
 App builds are started by hand under Actions: "iPhone app" (with iPad and Apple Watch) and "Android app". Each one also opens the app on a simulator and keeps pictures of the main screens.
 
+"Android to Google Play" makes the signed app for the store. Setup, listing words and Google's questions are in `docs/ANDROID.md`.
+
 ## Server settings that aren't in the code
 
 - The account emails are in `supabase/templates`, written by `node scripts/emails.mjs`. After changing one, paste it into Supabase under Authentication, Emails. People type the code from the email, so the sign-in ones must keep `{{ .Token }}`.
