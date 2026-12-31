@@ -1,0 +1,82 @@
+# Makes the signed Android app for Google Play and, once Google's key is saved, sends it to Play's internal testing.
+# Same steps as squareUp365. Started by hand. Setup is in docs/ANDROID.md.
+name: Android to Google Play
+on:
+  workflow_dispatch:
+    inputs:
+      upload: { description: 'Send it to Google Play internal testing', type: boolean, default: false }
+  push:
+    branches: [claude/android-play] # only while this is being tried out
+permissions:
+  contents: read
+concurrency: { group: android-play, cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_BUILD: ${{ github.run_number }}
+      UPLOAD: ${{ inputs.upload || false }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      - name: Get the signing key ready
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          file="$RUNNER_TEMP/upload.jks"
+          if [ -n "$KEYSTORE" ] && [ -n "$PASSWORD" ]; then
+            printf '%s' "$KEYSTORE" | base64 --decode > "$file"; echo real=true >> "$GITHUB_OUTPUT"
+          else
+            if [ "$UPLOAD" = true ]; then echo '::error::Save ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD first (docs/ANDROID.md).'; exit 1; fi
+            echo '::warning::No signing key saved, so this is a trial build with a throwaway key. Google Play must not be given it.'
+            PASSWORD="$(openssl rand -hex 16)"; echo "::add-mask::$PASSWORD"; echo real=false >> "$GITHUB_OUTPUT"
+            keytool -genkeypair -keystore "$file" -storetype JKS -keyalg RSA -keysize 2048 -validity 2 -alias upload -storepass "$PASSWORD" -keypass "$PASSWORD" -dname 'CN=Trial' 2>/dev/null
+          fi
+          if [ "$UPLOAD" = true ] && [ -z "$PLAY" ]; then echo '::error::Save PLAY_SERVICE_ACCOUNT_JSON first (docs/ANDROID.md).'; exit 1; fi
+          mkdir -p ~/.gradle && printf 'android.injected.signing.store.file=%s\nandroid.injected.signing.store.password=%s\nandroid.injected.signing.key.alias=upload\nandroid.injected.signing.key.password=%s\n' "$file" "$PASSWORD" "$PASSWORD" >> ~/.gradle/gradle.properties
+          keytool -exportcert -keystore "$file" -alias upload -storepass "$PASSWORD" 2>/dev/null | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/want"
+      - run: npm ci
+      - name: Add Google's alert settings, if they are saved
+        env: { SETTINGS: '${{ secrets.GOOGLE_SERVICES }}' }
+        run: if [ -n "$SETTINGS" ]; then printf '%s' "$SETTINGS" > google-services.json; else echo '::warning::GOOGLE_SERVICES is not saved, so this app has no alerts from other phones.'; fi
+      - run: npx expo prebuild --platform android --no-install
+      - run: ./gradlew :app:bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --console=plain
+        working-directory: android
+      - name: Check what was made
+        run: |
+          aab=android/app/build/outputs/bundle/release/app-release.aab
+          unzip -p "$aab" 'META-INF/*.RSA' > "$RUNNER_TEMP/sig.p7"
+          openssl pkcs7 -inform DER -in "$RUNNER_TEMP/sig.p7" -print_certs | openssl x509 -outform DER | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/got"
+          diff "$RUNNER_TEMP/want" "$RUNNER_TEMP/got" || { echo '::error::Signed with the wrong key.'; exit 1; }
+          curl -fsSL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle "$aab" > "$RUNNER_TEMP/manifest.xml"
+          grep -oE 'package="[^"]+"|android:version(Code|Name)="[^"]+"|android:(min|target)SdkVersion="[^"]+"' "$RUNNER_TEMP/manifest.xml"
+          grep -oE '<uses-(permission|feature)[^>]*' "$RUNNER_TEMP/manifest.xml" | sort -u; ls -l "$aab"
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.real == 'true'
+        with:
+          name: calinbox-play-${{ github.run_number }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 14
+      - uses: ruby/setup-ruby@v1
+        if: env.UPLOAD == 'true'
+        with: { ruby-version: '3.4' }
+      - name: Send it to Google Play
+        if: env.UPLOAD == 'true'
+        env:
+          FASTLANE_OPT_OUT_USAGE: 1
+          SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
+        run: |
+          gem install fastlane -v '~> 2.229' --no-document
+          fastlane supply --package_name app.calinbox --track internal --release_status "$STATUS" --aab android/app/build/outputs/bundle/release/app-release.aab --skip_upload_metadata true --skip_upload_changelogs true --skip_upload_images true --skip_upload_screenshots true
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks" ~/.gradle/gradle.properties
