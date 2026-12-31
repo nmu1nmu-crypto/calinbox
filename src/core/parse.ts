@@ -509,7 +509,11 @@ const read = ({ text, ref, sent, chat }: ChatPart, subject: string, ctx: Ctx): D
   return [d];
 };
 /** In a chat, the line that holds the date or time says more than the group's name above it. */
-const saying = (text: string, ref: string) => text.split(/\n|(?<=[.!?])\s+/).find((l) => findDates(l, ref).length || findTimes(l).length) || text;
+const saying = (text: string, ref: string) => {
+  // A long line with no full stop runs on to the next one, because the bubble ran out of room.
+  const joined = text.replace(/([^\n]{24,}[^\n.!?]|\b(?:and|to|at|the|a|with|for|on|of|&))\n(?=\S)|(?<![.!?])\n(?=[a-z])/g, '$1 ');
+  return joined.split(/\n|(?<=[.!?])\s+/).find((l) => findDates(l, ref).length || findTimes(l).length) || joined;
+};
 /** With nothing better to go on, the first few words before the date make a name. */
 const lead = (text: string) => {
   const first = (text.split(/[\n.!?]/)[0] || '').replace(/^(?:hi|hello|dear|hey|morning|reminder|just a reminder(?: that)?|please note(?: that)?)\b[^,:]*[,:]?\s*/i, '');

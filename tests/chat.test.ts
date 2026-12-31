@@ -13,6 +13,7 @@ describe('a chat screenshot', () => {
     ['sent time joined to the last line', `Today\n${nye}\nMark and Ann 00:44 //`], ['icons first', `000\nToday\n${nye} Mark and Ann\n00:44`],
     ['no ticks, cropped', `${nye}\nMark and Ann\n00:44`], ['12-hour clock', `Today\n${nye}\nMark and Ann\n12:44 am`], ['a round minute', `Today\n${nye}\nMark and Ann 00:45`],
     ['a round minute, cropped', `${nye}\nMark and Ann\n00:45`], ['a phone clock at the top', `01:02\nAnn\nonline\nToday\n${nye}\n00:44 ✓✓\nMessage`], ['edited', `Today\n${nye}\nEdited 00:44 ✓✓`],
+    ['exactly as Apple reads tests/pictures/chat.png', "Today\nGoing to Tom and Jo's on Dec 32st\nnye at 6pm. Mark and Ann\n00:44 vV\n+"], ['a name split over two lines', "Today\nGoing to Tom and\nJo's on Dec 32st nye at 6pm.\n00:44 vV"],
   ])('uses the time in the message: %s', (_, t) => {
     const d = one(t);
     expect([d.title, d.date, d.start, d.end]).toEqual(["Going to Tom and Jo's", '2026-12-31', '18:00', '']);
