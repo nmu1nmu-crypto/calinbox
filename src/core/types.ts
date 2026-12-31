@@ -77,7 +77,7 @@ export interface Activity extends Row { personId: ID; t: string; d: string; at: 
 export interface Ask extends Row { eventId: ID; day: string; leg: 'who' | 'back'; from: ID; to: ID; state: 'open' | 'yes' | 'no'; at: string }
 
 /** A private message between two grown-ups. Kept apart from the shared tables, so it is never sent to anyone else. */
-export interface Private { id: ID; /** The other person's account, or their id in the sample family. */ other: string; mine: boolean; t: string; at: string; sent: boolean; failed?: boolean }
+export interface Private { id: ID; /** The other person's account, or their id in the sample family. */ other: string; mine: boolean; t: string; at: string; sent: boolean; failed?: boolean; /** When its sender deleted it. It goes from the server once undo is no longer offered. */ del?: string }
 
 export interface Tables {
   people: Person; events: CalEvent; messages: Message; shopping: ShopItem;

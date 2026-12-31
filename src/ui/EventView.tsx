@@ -6,10 +6,11 @@ import type { Occ, Override, Who } from '../core/types';
 import { clock, dayShort, when } from '../core/dates';
 import { expand } from '../core/recur';
 import { forIds, going, noDriver } from '../core/who';
-import { adults, askLift, askable, asksFor, changeOcc, deleteOcc, everybody, first, forName, isKid, label, log, people, put, rows, say, setDriver, stamp, tickNeed, uid, useStore } from '../data/store';
+import { adults, askLift, askable, asksFor, changeOcc, chatOn, deleteOcc, dropMessage, everybody, first, forName, isKid, label, log, people, put, rows, say, setDriver, stamp, tickNeed, uid, useStore } from '../data/store';
 import { R, T, pale } from './theme';
 import { Back, Btn, Card, Face, Faces, Field, H1, H2, Icon, IconBtn, Input, LinkBtn, Page, PickFor, PickWho, Sheet, Small, Tap, Tick, Txt, colorOf, paleFor, row } from './kit';
 import { AskCard } from './AskCard';
+import { Swipe } from './Swipe';
 import { DateField } from './DateField';
 import { REPEATS } from './ReviewForm';
 
@@ -20,7 +21,7 @@ export function EventView({ id, day, onClose: leave, panel }: { id: string; day:
   // Found by its original date, so it is still here after being moved to another day.
   const at = e?.overrides?.[day]?.date || day, o: Occ | undefined = e && !e.deleted ? expand([e, ...rows(s, 'events').filter((x) => x.closed && x.id !== id)], at, at).find((x) => x.id === id && x.day === day) || expand([e], e.date, e.date).find((x) => x.id === id) : undefined;
   if (!o) return <Page><H1>This event was removed</H1><Btn t="Back" onPress={leave} /></Page>;
-  const c = paleFor(s.t.people, o, T.everyone), g = going(o, people(s)), many = o.repeat !== 'none', chat = rows(s, 'messages').filter((m) => m.eventId === id && m.day === o.day).sort((a, b) => a.at.localeCompare(b.at));
+  const c = paleFor(s.t.people, o, T.everyone), g = going(o, people(s)), many = o.repeat !== 'none', chat = chatOn(s, id, o.day);
   const lifts = g.alone || !!o.who;
   const child = isKid(s), helpers = askable(s), asked = (['who', 'back'] as const).flatMap((l) => (o[l] ? [] : asksFor(s, o, l).filter((a) => a.state !== 'yes')));
   const send = () => { const t = msg.trim(); if (!t) return; put('messages', [{ id: uid(), eventId: id, day: o.day, personId: s.me, t, at: stamp() }]); setMsg(''); };
@@ -51,7 +52,8 @@ export function EventView({ id, day, onClose: leave, panel }: { id: string; day:
           {asked.filter((a) => a.to !== s.me || a.state === 'no').map((a) => <View key={a.id} style={[row, { gap: 10 }]}><Face id={a.to} s={30} /><Txt s={15} w={500} style={{ flex: 1 }}>{a.state === 'no' ? `${label(s, a.to)} can’t ${a.leg === 'who' ? 'take' : 'collect'} them` : `Waiting for ${label(s, a.to)} to say if they can ${a.leg === 'who' ? 'take' : 'collect'} them`}</Txt></View>)}
           {o.needs.length ? <><H2>Bring</H2><Card style={{ paddingVertical: 6 }}>{o.needs.map((n) => <Tick key={n.t} t={n.t} on={n.on} onPress={() => tickNeed(o, n.t)} />)}</Card></> : null}
           <View style={[row, { justifyContent: 'space-between', gap: 8 }]}><H2>Family chat</H2>{child ? null : <LinkBtn t="Private message" onPress={() => router.push('/messages')} />}</View>
-          {chat.length ? chat.map((m) => { const mine = m.personId === s.me; return <View key={m.id} accessible accessibilityLabel={`${first(s, m.personId)}: ${m.t}`} style={{ flexDirection: mine ? 'row-reverse' : 'row', alignItems: 'flex-end', gap: 8 }}><Face id={m.personId} s={34} /><View style={{ maxWidth: '78%', borderRadius: R, backgroundColor: pale(colorOf(s.t.people, m.personId)), paddingVertical: 10, paddingHorizontal: 15 }}><Txt>{m.t}</Txt></View></View>; }) : <Txt c={T.sub}>Sort out who’s doing what here, so it stays with the event. Everyone in your family can see this.</Txt>}
+          {chat.length ? chat.map((m) => { const mine = m.personId === s.me; return <Swipe key={m.id} t={mine ? 'Delete' : 'Hide'} label={`${first(s, m.personId)}: ${m.t}`} onPress={() => dropMessage(m)}><View style={{ flexDirection: mine ? 'row-reverse' : 'row', alignItems: 'flex-end', gap: 8 }}><Face id={m.personId} s={34} /><View style={{ maxWidth: '78%', borderRadius: R, backgroundColor: pale(colorOf(s.t.people, m.personId)), paddingVertical: 10, paddingHorizontal: 15 }}><Txt>{m.t}</Txt></View></View></Swipe>; }) : <Txt c={T.sub}>Sort out who’s doing what here, so it stays with the event. Everyone in your family can see this.</Txt>}
+          {chat.length ? <Txt s={13} c={T.sub}>Swipe left on your own message to delete it for everyone, or on someone else’s to hide it from you.</Txt> : null}
         </View>
       </Page>
       <Sheet open={!!leg} onClose={() => setLeg('')} title={child ? 'Who would you like to ask?' : leg === 'back' ? 'Who’s bringing them back?' : 'Who’s taking them?'}>

@@ -5,7 +5,7 @@ import type { Row, TableName } from '../core/types';
 import { pushToken } from '../platform/alerts';
 import { saveBytes, wipe } from '../platform/files';
 import { vault } from '../platform/session';
-import { afterChange, flush, fresh, get, getLive, isKid, patch, put, rows, set, setLive, type State } from './store';
+import { UNDO, afterChange, flush, fresh, get, getLive, isKid, patch, put, rows, set, setLive, type State } from './store';
 import { readShared } from './read';
 import { BRAND } from '../brand';
 import { SERVER } from '../server';
@@ -126,7 +126,7 @@ const swapPrivate = async (family_id: string) => {
   const u = await userId(); if (!db || !u || isKid(get())) return;
   const mark = (id: string, p: { sent?: boolean; failed?: boolean }) => set((s) => ({ dms: s.dms.map((m) => (m.id === id && m.mine ? { ...m, ...p } : m)) })), done: string[] = [];
   try {
-    for (const m of get().dms.filter((x) => x.mine && !x.sent && !x.failed)) {
+    for (const m of get().dms.filter((x) => x.mine && !x.sent && !x.failed && !x.del)) {
       const { error } = await db.from('private_messages').insert({ id: m.id, family_id, recipient: m.other, body: m.t });
       // Already there: it arrived last time, but the answer was lost.
       if (!error || error.code === '23505') { mark(m.id, { sent: true }); done.push(m.id); }
@@ -135,14 +135,20 @@ const swapPrivate = async (family_id: string) => {
       else throw error;
     }
     for (;;) {
-      const { data, error } = await db.from('private_messages').select('id, sender, recipient, body, at, seq').gt('seq', get().dmCursor).order('seq').limit(500);
+      const { data, error } = await db.from('private_messages').select('id, sender, recipient, body, at, seq, deleted').gt('seq', get().dmCursor).order('seq').limit(500);
       if (error) throw error;
       if (!data.length) break;
       set((s) => {
-        const got = data.map((r) => ({ id: r.id, mine: r.sender === u, other: r.sender === u ? r.recipient : r.sender, t: r.body, at: r.at, sent: true })), has = new Set(got.map((m) => m.id + m.mine));
+        const del = new Map(s.dms.filter((m) => m.mine && m.del).map((m) => [m.id, m.del])), has = new Set(data.map((r) => r.id + (r.sender === u)));
+        // A deleted one arrives as an empty marker, which only takes it away here.
+        const got = data.filter((r) => !r.deleted).map((r) => ({ id: r.id, mine: r.sender === u, other: r.sender === u ? r.recipient : r.sender, t: r.body, at: r.at, sent: true, ...(r.sender === u && del.has(r.id) ? { del: del.get(r.id) } : {}) }));
         return { dms: [...s.dms.filter((m) => !has.has(m.id + m.mine)), ...got], dmCursor: Number(data[data.length - 1].seq) };
       });
       if (data.length < 500) break;
+    }
+    for (const m of get().dms.filter((x) => x.mine && x.del && Date.now() - Date.parse(x.del) >= UNDO)) {
+      const { error } = await db.rpc('delete_private', { message: m.id }); if (error) throw error;
+      set((s) => ({ dms: s.dms.filter((x) => !(x.mine && x.id === m.id)) }));
     }
     // Someone who left took their messages with them.
     const here = new Set(rows(get(), 'people').map((p) => p.userId)); if (get().dms.some((m) => !here.has(m.other))) set((s) => ({ dms: s.dms.filter((m) => here.has(m.other)) }));
@@ -182,7 +188,7 @@ export const start = async () => {
   const s = get(); if (s.mode !== 'account') return;
   const me = await userId();
   stop(); afterChange.add(soon);
-  channel = db.channel('family').on('postgres_changes', { event: '*', schema: 'public', table: 'rows', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mail', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'private_messages', filter: `recipient=eq.${me}` }, soon)
+  channel = db.channel('family').on('postgres_changes', { event: '*', schema: 'public', table: 'rows', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mail', filter: `family_id=eq.${s.familyId}` }, soon).on('postgres_changes', { event: '*', schema: 'public', table: 'private_messages', filter: `recipient=eq.${me}` }, soon)
     // Changes made while the live connection was still opening, or dropped for a moment, aren't announced, so look again once it is ready.
     .on('system', {}, soon).subscribe((status) => { if (status === 'SUBSCRIBED') soon(); });
   await sync();
@@ -204,5 +210,5 @@ export const registerPhone = async () => {
 /** Asks the server to look at the shop again, straight after buying. */
 export const checkPaid = async () => { if (!db || get().mode !== 'account') return; await db.functions.invoke('purchases', { body: {} }).catch(() => {}); looked = 0; await sync(); };
 /** Everything we hold, in a file the parent can keep. */
-export const exportAll = () => { const s = get(); return JSON.stringify({ app: BRAND.name, savedOn: getLive().today, family: s.t, privateMessages: s.dms.map((m) => ({ with: rows(s, 'people').find((p) => p.userId === m.other || p.id === m.other)?.name || '', fromMe: m.mine, text: m.t, at: m.at })), waitingToCheck: s.inbox.map(({ image: _i, ...x }) => x), settings: s.settings }, null, 2); };
+export const exportAll = () => { const s = get(); return JSON.stringify({ app: BRAND.name, savedOn: getLive().today, family: s.t, privateMessages: s.dms.filter((m) => !m.del).map((m) => ({ with: rows(s, 'people').find((p) => p.userId === m.other || p.id === m.other)?.name || '', fromMe: m.mine, text: m.t, at: m.at })), waitingToCheck: s.inbox.map(({ image: _i, ...x }) => x), settings: s.settings }, null, 2); };
 export { put };

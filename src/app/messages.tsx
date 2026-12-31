@@ -2,8 +2,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { clock, dayShort } from '../core/dates';
-import { chatWith, chatters, isKid, label, seeChat, sendPrivate, unreadFrom, useLive, useStore } from '../data/store';
+import { chatWith, chatters, dropPrivate, isKid, label, seeChat, sendPrivate, unreadFrom, useLive, useStore } from '../data/store';
 import { R, T, pale } from '../ui/theme';
+import { Swipe } from '../ui/Swipe';
 import { Back, Btn, Face, H1, Icon, Input, LinkBtn, Page, Tap, Txt, center, row } from '../ui/kit';
 
 const local = (at: string) => { const d = new Date(at), z = (n: number) => String(n).padStart(2, '0'); return { day: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, time: `${z(d.getHours())}:${z(d.getMinutes())}` }; };
@@ -21,10 +22,10 @@ export default function Messages() {
     return (
       <Page foot={<View style={[row, { gap: 8 }]}><Input value={t} onChangeText={setT} maxLength={2000} onSubmitEditing={send} submitBehavior="submit" accessibilityLabel={`Message ${label(s, p.id)}`} placeholder={`Message ${label(s, p.id)}…`} style={{ flex: 1, minWidth: 0 }} /><Tap accessibilityLabel="Send" onPress={send} style={{ width: 54, height: 52, borderRadius: R, backgroundColor: T.ink, alignItems: 'center', justifyContent: 'center' }}><Icon n="send" c="#fff" /></Tap></View>}>
         <View style={[row, { gap: 10 }]}><Back onPress={leave} /><Face person={p} s={44} /><H1 style={{ flex: 1 }}>{label(s, p.id)}</H1></View>
-        <Txt s={14} c={T.sub}>Only you and {label(s, p.id)} can see these. The rest of the family can’t.</Txt>
+        <Txt s={14} c={T.sub}>Only you and {label(s, p.id)} can see these. The rest of the family can’t. Swipe left on your own message to delete it for you both, or on theirs to hide it from you.</Txt>
         <View style={{ flex: 1, justifyContent: 'flex-end', gap: 10 }}>{list.map((m, k) => { const d = local(m.at).day, first = !k || local(list[k - 1].at).day !== d, by = m.mine ? s.t.people[s.me] : p; return (
           <View key={m.id} style={{ gap: 10 }}>{first ? <Txt s={13} w={600} c={T.sub} style={{ textAlign: 'center' }}>{d === today ? 'Today' : dayShort(d)}</Txt> : null}
-            <View accessible accessibilityLabel={`${m.mine ? 'You' : label(s, p.id)}: ${m.t}`} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '82%', borderRadius: R, backgroundColor: by ? pale(by.color) : T.fog, paddingVertical: 10, paddingHorizontal: 15 }}><Txt>{m.t}</Txt></View>
+            <Swipe t={m.mine ? 'Delete' : 'Hide'} label={`${m.mine ? 'You' : label(s, p.id)}: ${m.t}`} onPress={() => dropPrivate(m)}><View style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '82%', borderRadius: R, backgroundColor: by ? pale(by.color) : T.fog, paddingVertical: 10, paddingHorizontal: 15 }}><Txt>{m.t}</Txt></View></Swipe>
             {m.failed ? <Txt s={13} c={T.red} style={{ alignSelf: 'flex-end' }}>Not sent. {label(s, p.id)} can’t get private messages now.</Txt> : m.mine && k === n - 1 ? <Txt s={13} c={T.sub} style={{ alignSelf: 'flex-end', marginTop: -4 }}>{m.sent ? `Sent ${clock(local(m.at).time)}` : syncing === 'offline' ? 'Waiting for a connection' : 'Sending…'}</Txt> : null}
           </View>); })}</View>
       </Page>

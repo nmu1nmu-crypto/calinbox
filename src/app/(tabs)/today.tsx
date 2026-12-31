@@ -5,13 +5,14 @@ import { clock, dayLong, plus } from '../../core/dates';
 import { columns, lanes } from '../../core/layout';
 import { liftsToSort } from '../../core/clash';
 import { onDay } from '../../core/recur';
-import { askLift, askable, asksForMe, isKid, label, occ, packFor, people, rows, say, set, setDriver, setLive, stamp, takenName, tickNeed, unread, useLive, useStore } from '../../data/store';
+import { askLift, clearNews, news, askable, asksForMe, isKid, label, occ, packFor, people, say, set, setDriver, setLive, stamp, takenName, tickNeed, unread, useLive, useStore } from '../../data/store';
 import { deleteEverything, registerPhone } from '../../data/remote';
 import { allowAlerts } from '../../platform/alerts';
 import { R, T, pale } from '../../ui/theme';
 import { openEvent } from '../../ui/open';
 import { AskCard } from '../../ui/AskCard';
-import { Card, EventRow, Face, Faces, H1, H2, Icon, IconBtn, Page, Sheet, Small, Tap, Tick, Txt, center, colorOf, row } from '../../ui/kit';
+import { Swipe } from '../../ui/Swipe';
+import { Card, EventRow, Face, Faces, H1, H2, Icon, IconBtn, LinkBtn, Page, Sheet, Small, Tap, Tick, Txt, center, colorOf, row } from '../../ui/kit';
 
 /** Without alerts nobody hears about a change or a lift question, so this stays until the person chooses. */
 const AlertCard = ({ state }: { state: 'ask' | 'off' }) => {
@@ -25,7 +26,7 @@ const SampleCard = () => (
 );
 
 export default function Today() {
-  const s = useStore(), { today, alerts } = useLive(), win = useWindowDimensions().width, wide = win >= 900, [w, setW] = useState(0), [news, setNews] = useState(false);
+  const s = useStore(), { today, alerts } = useLive(), win = useWindowDimensions().width, wide = win >= 900, [w, setW] = useState(0), [open, setOpen] = useState(false);
   const all = people(s), list = useMemo(() => onDay(occ(s, today, today), today), [s, today]);
   const cols = columns(list, all, 5);
   const L = lanes(list, cols), n1 = Math.max(1, cols.length), cw = Math.max(0, (w || Math.min(win, 1200) * (wide ? 0.6 : 1) - 20) - 38) / n1;
@@ -33,7 +34,7 @@ export default function Today() {
   const share = (k: number) => `${(100 * k) / n1}%` as const;
   const lifts = liftsToSort(list, all), whole = list.filter((e) => !e.start), pack = packFor(s, today, new Date().getHours());
   const tomorrow = useMemo(() => onDay(occ(s, plus(today, 1), plus(today, 1)), plus(today, 1)), [s, today]);
-  const act = rows(s, 'activity').sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30), unseen = act.filter((a) => a.at > s.seenChanges && a.personId !== s.me).length;
+  const act = news(s).slice(0, 30), unseen = act.filter((a) => a.at > s.seenChanges && a.personId !== s.me).length;
   const brief = lifts.length ? (lifts.length === 1 ? 'One lift to sort, then you’re set' : `${lifts.length} lifts to sort today`) : list.length ? 'You’re all set for today' : 'Nothing planned today';
   const asked = asksForMe(s, today), kid = isKid(s), choose = (a: (typeof L.asks)[number]) => (!kid ? setDriver(a.occ, 'who', a.person.id) : askable(s).some((p) => p.id === a.person.id) ? askLift(a.occ, 'who', a.person.id) : say(`${label(s, a.person.id)} hasn’t joined yet`));
   const n = s.inbox.length, dm = unread(s), me = s.t.people[s.me];
@@ -43,7 +44,7 @@ export default function Today() {
         <View style={{ paddingLeft: 20, paddingRight: 10 }}>
           <View style={row}><Txt w={600} style={{ flex: 1 }}>{dayLong(today)}</Txt>
             {kid ? null : <IconBtn n="chat" label={dm ? `Private messages, ${dm} new` : 'Private messages'} onPress={() => router.push('/messages')}>{dm ? <View style={{ position: 'absolute', right: 9, top: 8, width: 12, height: 12, borderRadius: 6, backgroundColor: T.red, borderWidth: 2, borderColor: T.bg }} /> : null}</IconBtn>}
-            <IconBtn n="bell" label={unseen ? `What’s changed, ${unseen} new` : 'What’s changed'} onPress={() => setNews(true)}>{unseen ? <View style={{ position: 'absolute', right: 9, top: 8, width: 12, height: 12, borderRadius: 6, backgroundColor: T.red, borderWidth: 2, borderColor: T.bg }} /> : null}</IconBtn>
+            <IconBtn n="bell" label={unseen ? `What’s changed, ${unseen} new` : 'What’s changed'} onPress={() => setOpen(true)}>{unseen ? <View style={{ position: 'absolute', right: 9, top: 8, width: 12, height: 12, borderRadius: 6, backgroundColor: T.red, borderWidth: 2, borderColor: T.bg }} /> : null}</IconBtn>
             <Tap accessibilityLabel="Settings" onPress={() => router.push('/settings')} style={[center, { width: 48, height: 48 }]}><Face person={me} s={36} /></Tap></View>
           <H1 style={{ paddingTop: 4, paddingRight: 20 }}>{brief}</H1>
         </View>
@@ -70,8 +71,8 @@ export default function Today() {
           {tomorrow.length ? <View style={{ gap: 6 }}><H2 style={{ padding: 4, paddingBottom: 2 }}>Tomorrow</H2>{tomorrow.map((e) => <EventRow key={e.key} e={e} onPress={() => openEvent(e)} />)}</View> : null}
         </View></View>
       </Page>
-      <Sheet open={news} onClose={() => { setNews(false); set({ seenChanges: stamp() }); }} title="What’s changed">
-        {act.length ? act.map((a) => <View key={a.id} style={[row, { gap: 12, borderRadius: R, backgroundColor: pale(colorOf(s.t.people, a.personId)), padding: 12 }]}><Face id={a.personId} s={42} /><View style={{ flex: 1 }}><Txt w={600}>{a.t}</Txt><Txt s={14} w={500}>{a.d}</Txt></View></View>) : <Txt c={T.sub}>When someone moves a plan or takes on a lift, it shows here.</Txt>}
+      <Sheet open={open} onClose={() => { setOpen(false); set({ seenChanges: stamp() }); }} title="What’s changed">
+        {act.length ? <>{act.map((a) => <Swipe key={a.id} t="Clear" label={`${a.t}, ${a.d}`} onPress={() => clearNews(a.id)}><View style={[row, { gap: 12, borderRadius: R, backgroundColor: pale(colorOf(s.t.people, a.personId)), padding: 12 }]}><Face id={a.personId} s={42} /><View style={{ flex: 1 }}><Txt w={600}>{a.t}</Txt><Txt s={14} w={500}>{a.d}</Txt></View></View></Swipe>)}<View style={[row, { gap: 12 }]}><Txt s={14} c={T.sub} style={{ flex: 1 }}>Swipe left to clear one. This only clears your own list.</Txt><LinkBtn t="Clear all" onPress={() => clearNews()} /></View></> : <Txt c={T.sub}>When someone moves a plan or takes on a lift, it shows here.</Txt>}
       </Sheet>
     </View>
   );

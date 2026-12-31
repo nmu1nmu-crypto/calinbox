@@ -8,7 +8,8 @@ import { Stack, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { localToday } from '../core/dates';
 import { afterChange, flush, get, getLive, load, onDropFile, say, setLive, useLive } from '../data/store';
@@ -48,10 +49,10 @@ export default function Layout() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <View style={{ flex: 1, backgroundColor: T.bg }}>
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: T.bg }}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: T.bg } }} />
         <Toast />
-      </View>
+      </GestureHandlerRootView>
     </SafeAreaProvider>
   );
 }

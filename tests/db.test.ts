@@ -26,6 +26,7 @@ beforeAll(async () => {
   await db.exec(readFileSync('supabase/migrations/20261229140000_children_lifts_plans.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261231090000_plans_for_several.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261231100000_private_messages.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261231150000_delete_messages.sql', 'utf8'));
   famA = (await as(A, 'select * from create_family()'))[0].id; famB = (await as(B, 'select * from create_family()'))[0].id;
   await put(A, famA, 'people', 'mark', { name: 'Mark', kind: 'adult', label: 'Dad', color: '#86B8FF', userId: A, photo: 'x/mark.jpg' });
   await put(A, famA, 'people', 'sarah', { name: 'Sarah', kind: 'adult', label: 'Mum', color: '#FF9C86' });
@@ -116,6 +117,14 @@ describe('private messages', () => {
     for (const u of [B, C, D]) expect(await claim('p1', u)).toBeNull();
     expect(await claim('p1', A)).toBe(C); expect(await claim('p1', A)).toBeNull(); await say(A, 'p3', C); expect(await claim('p3', A)).toBeNull(); expect(await claim('p2', C)).toBe(A);
     await expect(as(A, `select claim_private('p3', $1)`, [A])).rejects.toThrow(/permission denied/);
+  });
+  it('can be deleted by the sender only, which leaves nothing to read', async () => {
+    const see = async (u: string) => (await as(u, `select body, deleted, seq from private_messages where id = 'p4'`))[0]; await say(A, 'p4', C); const was = Number((await see(C)).seq);
+    for (const u of [C, B, D]) { await as(u, `select delete_private('p4')`); expect(await see(C)).toMatchObject({ body: 'Text of p4', deleted: false }); }
+    await expect(as(null, `select delete_private('p4')`)).rejects.toThrow(/permission denied/);
+    await as(A, `select delete_private('p4')`); for (const u of [A, C]) expect(await see(u)).toMatchObject({ body: '', deleted: true }); expect(Number((await see(C)).seq)).toBeGreaterThan(was);
+    expect(await claim('p4', A)).toBeNull(); await as(A, `select delete_private('p4')`); await expect(say(A, 'p4', C)).rejects.toThrow(/duplicate/);
+    await expect(as(A, `insert into private_messages (id, family_id, recipient, body) values ('p5', $1, $2, '')`, [famA, C])).rejects.toThrow(/check/);
   });
   it('go when either person’s account goes', async () => {
     await say(D, 'g1', A); await as(D, 'select delete_my_account()'); expect(await ids(A)).not.toContain('g1'); await expect(say(A, 'g2', D)).rejects.toThrow();

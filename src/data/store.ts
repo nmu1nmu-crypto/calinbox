@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
-import { TABLES, type Activity, type Ask, type CalEvent, type ID, type InboxItem, type Occ, type Override, type Person, type Private, type Tables, type TableName, type Who } from '../core/types';
+import { TABLES, type Activity, type Ask, type CalEvent, type ID, type InboxItem, type Message, type Occ, type Override, type Person, type Private, type Tables, type TableName, type Who } from '../core/types';
 import { clock, dayName, dayShort, diff, localToday, plus } from '../core/dates';
 import { closedDays, expand, onDay } from '../core/recur';
 import { forIds, going, list, noDriver, overlap, type For } from '../core/who';
@@ -39,6 +39,8 @@ export interface State {
   noAlerts: boolean;
   /** Private messages, how far this phone has read them from the server, and when each conversation was last opened. */
   dms: Private[]; dmCursor: number; dmSeen: Record<string, string>;
+  /** Changes and other people's messages this person has cleared from their own view, on this device only. */
+  hidden: ID[];
 }
 export interface Live { ready: boolean; toast: string; undo: (() => void) | null; reading: boolean; busy: Busy[]; today: string; /** Whether this phone may show alerts. */ alerts: 'on' | 'ask' | 'off'; syncing: '' | 'on' | 'offline'; /** Events found in each phone calendar, or -1 when it can't be read. */ found: Record<string, number>; panel: { id: ID; day: string } | null }
 
@@ -46,7 +48,7 @@ const empty = (): State['t'] => Object.fromEntries(TABLES.map((k) => [k, {}])) a
 export const fresh = (): State => ({
   v: 1, mode: 'none', onboarded: false, me: '', familyId: '', mailName: '', t: empty(), dirty: {}, cursor: 0, inbox: [],
   settings: { ai: null, calendars: [], calendarId: '', busyIds: [], mods: { shop: true, meals: true, chores: true }, alerts: { morning: true, pack: true, changes: true, messages: true, asks: true, fresh: true } },
-  links: [], hints: {}, seenChanges: '', sitter: null, paidUntil: '', reads: { month: '', n: 0 }, noAlerts: false, dms: [], dmCursor: 0, dmSeen: {},
+  links: [], hints: {}, seenChanges: '', sitter: null, paidUntil: '', reads: { month: '', n: 0 }, noAlerts: false, dms: [], dmCursor: 0, dmSeen: {}, hidden: [],
 });
 
 const KEY = 'plan-v1';
@@ -95,8 +97,10 @@ export const onDropFile = (f: (uri: string) => void) => { dropFile = f; };
 export const uid = (): ID => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : 'xxxxxxxxxxxxxxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 36).toString(36)));
 export const stamp = () => new Date().toISOString();
 
+/** How long undo is offered. */
+export const UNDO = 7000;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export const say = (toast: string, undo: (() => void) | null = null) => { clearTimeout(toastTimer); setLive({ toast, undo }); toastTimer = setTimeout(() => setLive({ toast: '', undo: null }), undo ? 7000 : 4500); };
+export const say = (toast: string, undo: (() => void) | null = null) => { clearTimeout(toastTimer); setLive({ toast, undo }); toastTimer = setTimeout(() => setLive({ toast: '', undo: null }), undo ? UNDO : 4500); };
 export const hush = () => { clearTimeout(toastTimer); setLive({ toast: '', undo: null }); };
 
 // ------------------------------------------------------------------ rows
@@ -137,6 +141,23 @@ export const log = (t: string, d: string) => {
   put('activity', [{ id: uid(), personId: s.me, t, d, at } as Activity]);
 };
 
+// ------------------------------------------------------------------ clearing and deleting
+/** Takes things out of this person's own view. Everyone else still sees them. */
+const hide = (ids: ID[], t: string) => {
+  const s = state, was = s.hidden, all = [...Object.values(s.t.activity), ...Object.values(s.t.messages), ...s.dms] as { id: ID; deleted?: boolean }[], here = new Set(all.filter((x) => !x.deleted).map((x) => x.id));
+  set({ hidden: [...new Set([...was.filter((x) => here.has(x)), ...ids])] }); say(t, () => set({ hidden: was }));
+};
+/** What's changed, newest first, without what this person has cleared. */
+export const news = (s: State): Activity[] => { const gone = new Set(s.hidden); return rows(s, 'activity').filter((a) => !gone.has(a.id)).sort((a, b) => b.at.localeCompare(a.at)); };
+export const clearNews = (id?: ID) => hide(id ? [id] : news(state).map((a) => a.id), id ? 'Cleared from your list' : 'Your list is clear');
+export const chatOn = (s: State, eventId: ID, day: string): Message[] => { const gone = new Set(s.hidden); return rows(s, 'messages').filter((m) => m.eventId === eventId && m.day === day && !gone.has(m.id)).sort((a, b) => a.at.localeCompare(b.at)); };
+/** Your own message goes for everyone. Someone else's only goes from your view. */
+export const dropMessage = (m: Message) => { if (m.personId !== state.me) { hide([m.id], 'Hidden on this device'); return; } remove('messages', [m.id]); say('Deleted for everyone', () => put('messages', [m])); };
+export const dropPrivate = (m: Private) => {
+  if (!m.mine) { hide([m.id], 'Hidden on this device'); return; }
+  const mark = (del?: string) => set((s) => ({ dms: s.dms.map((x) => (x.mine && x.id === m.id ? { ...x, del } : x)) }));
+  mark(stamp()); say('Deleted for both of you', () => { mark(); afterChange.forEach((f) => f()); }); setTimeout(() => afterChange.forEach((f) => f()), UNDO + 500);
+};
 // ------------------------------------------------------------------ events
 /** Saves a change to one date, or to every date of a repeating event. */
 export const changeOcc = (o: Occ, p: Override, every = false) => {
@@ -163,7 +184,7 @@ export const setDriver = (o: Occ, leg: 'who' | 'back', who: Who) => {
 const chatId = (p: Person) => p.userId || p.id;
 /** Grown-ups who can get a private message: everyone else who has joined. */
 export const chatters = (s: State) => (isKid(s) ? [] : askable(s));
-export const chatWith = (s: State, p: Person) => s.dms.filter((m) => m.other === chatId(p)).sort((a, b) => Number(b.sent) - Number(a.sent) || a.at.localeCompare(b.at));
+export const chatWith = (s: State, p: Person) => s.dms.filter((m) => m.other === chatId(p) && !m.del && !s.hidden.includes(m.id)).sort((a, b) => Number(b.sent) - Number(a.sent) || a.at.localeCompare(b.at));
 export const unreadFrom = (s: State, p: Person) => chatWith(s, p).filter((m) => !m.mine && m.at > (s.dmSeen[m.other] || '')).length;
 export const unread = (s: State) => chatters(s).reduce((n, p) => n + unreadFrom(s, p), 0);
 export const seeChat = (p: Person) => { const at = chatWith(state, p).filter((m) => !m.mine).at(-1)?.at; if (at && at > (state.dmSeen[chatId(p)] || '')) set((s) => ({ dmSeen: { ...s.dmSeen, [chatId(p)]: at } })); };
